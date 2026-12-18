@@ -1173,12 +1173,13 @@ function renderHow() {
   textPage('Ako hrať', [
     ['Prečo modrotlač', 'Ozvena je potlačená ako modrotlač, slovenská ľudová látka zapísaná v UNESCO. Biele vzory na indigu. Čím hlbšie ideš v Jaskyni, tým tmavšie indigo.'],
     ['Každý deň 3 hry', 'Stádo, Jaskyňa a Vlak. V každej 3 otázky. Všetci majú rovnaké otázky. O polnoci (slovenský čas) prídu nové.'],
-    ['Stádo', MODES.stado.rule, 'Body = ako blízko si k najčastejšej odpovedi (0–100). Kým hrá málo ľudí, popularitu odhaduje AI, potom rozhodujú hráči.'],
+    ['Stádo', MODES.stado.rule, 'V košiari stojí sto oviec, každá za jedného zo sto hráčov. Rozsvietia sa tie, ktoré napísali to isté čo ty. Body = ako blízko si k najčastejšej odpovedi (0–100). Kým hrá málo ľudí, popularitu odhaduje AI, potom rozhodujú hráči.'],
     ['Jaskyňa', MODES.jaskyna.rule, 'Bežná odpoveď = 10 bodov. Čím vzácnejšia, tým viac, až po 99. Každá otázka má jeden skrytý poklad za 100. Odpovede typu „technicky áno" (paradajka ako ovocie) dostanú len 15.'],
     ['Vlak', MODES.vlak.rule, 'Presne načas = 100 bodov. Každý rok meškania body ubúdajú.'],
     ['Kto rozhoduje?', 'Odpovede hodnotí AI (otvorené modely). Toleruje preklepy, diakritiku, pády aj češtinu. Ak ti odmietne skutočnú vec, ťukni na „Nesúhlasím" a rozhodne porota dvoch ďalších AI (3 odvolania denne).'],
     ['Fair play', 'Na odpoveď máš 20–25 sekúnd, takže googliť sa veľmi nedá. Ak počas otázky odídeš z hry, v rebríčku máš oko.'],
     ['Partie a séria', 'Založ si partiu a pošli kamošom odkaz. Rebríček je denný aj týždenný. Séria (plamienok) = koľko dní v rade hráš.'],
+    ['Ikony', 'Ovca, vlk, lokomotíva a vagón sú z game-icons.net (autori Lorc, Delapouite a ďalší), licencia CC BY 3.0.'],
   ]);
 }
 

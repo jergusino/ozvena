@@ -3,12 +3,15 @@
 // a fill path (resist) plus optional hole paths (show the cloth through).
 // Paths are plain strings, so the same stamp draws in SVG and on a canvas (Path2D).
 
+import { GI } from './icons-gi.js';
+
 export const INK = {
   indigo: '#1d2b5e',
   deep: '#131c42',
   night: '#0b1130',
   abyss: '#060a1f',
   wash: '#34468a',
+  dusk: '#283a78',
   resist: '#f1ecdf',
 };
 
@@ -23,11 +26,30 @@ export function ell(cx, cy, rx, ry = rx, deg = 0) {
   return `M${f(cx + x1)} ${f(cy + y1)}A${f(rx)} ${f(ry)} ${deg} 1 0 ${f(cx + x2)} ${f(cy + y2)}A${f(rx)} ${f(ry)} ${deg} 1 0 ${f(cx + x1)} ${f(cy + y1)}Z`;
 }
 export const circ = (cx, cy, r) => ell(cx, cy, r, r, 0);
+
 export const rect = (x, y, w, h) => `M${f(x)} ${f(y)}H${f(x + w)}V${f(y + h)}H${f(x)}Z`;
 const poly = (pts) => 'M' + pts.map(([x, y]) => `${f(x)} ${f(y)}`).join('L') + 'Z';
 
 // ---------------------------------------------------------------- stamps
-/** Six-petal flower, the classic modrotlač bloom. */
+// A stamp has up to three layers, printed in this order:
+//   fill  – resist (white) shapes
+//   holes – cut back to the cloth
+//   dots  – resist again, inside the holes (ring-and-dot, spokes, curls)
+const ringDots = (cx, cy, r, n, dr, a0 = 0) => {
+  let d = '';
+  for (let i = 0; i < n; i++) {
+    const [x, y] = rot(r, 0, a0 + (i * 2 * Math.PI) / n);
+    d += circ(cx + x, cy + y, dr);
+  }
+  return d;
+};
+const along = (x1, y1, x2, y2, n, r) => {
+  let d = '';
+  for (let i = 0; i <= n; i++) d += circ(x1 + ((x2 - x1) * i) / n, y1 + ((y2 - y1) * i) / n, r);
+  return d;
+};
+
+/** Six-petal flower, the classic modrotlač bloom. Small and quiet: use it for scatter. */
 export function flower(r = 20, petals = 6) {
   let fill = circ(0, 0, r * 0.22);
   let holes = circ(0, 0, r * 0.08);
@@ -41,23 +63,65 @@ export function flower(r = 20, petals = 6) {
   return { fill, holes };
 }
 
-/** Sun / lantern: disc with triangular rays and a ring cut into it. */
-export function sun(r = 20, rays = 12) {
-  let fill = circ(0, 0, r * 0.5);
+/** Rosette: the big showpiece bloom. Pointed petals with a ring-and-dot in each, a beaded inner ring. */
+export function rosette(r = 30, petals = 8) {
+  let fill = circ(0, 0, r * 0.42);
+  let holes = circ(0, 0, r * 0.3);
+  let dots = circ(0, 0, r * 0.13) + ringDots(0, 0, r * 0.22, 10, r * 0.035);
+  for (let i = 0; i < petals; i++) {
+    const a = (i * 2 * Math.PI) / petals;
+    const tip = rot(r, 0, a);
+    const l = rot(r * 0.45, -r * 0.2, a);
+    const rr = rot(r * 0.45, r * 0.2, a);
+    const c1 = rot(r * 0.78, -r * 0.24, a);
+    const c2 = rot(r * 0.78, r * 0.24, a);
+    fill += `M${f(l[0])} ${f(l[1])}Q${f(c1[0])} ${f(c1[1])} ${f(tip[0])} ${f(tip[1])}Q${f(c2[0])} ${f(c2[1])} ${f(rr[0])} ${f(rr[1])}Z`;
+    const [hx, hy] = rot(r * 0.66, 0, a);
+    holes += circ(hx, hy, r * 0.1);
+    dots += circ(hx, hy, r * 0.04);
+    const [bx, by] = rot(r * 0.66, 0, a + Math.PI / petals);
+    fill += circ(bx, by, r * 0.06);
+  }
+  return { fill, holes, dots };
+}
+
+/** Sun / lantern: disc with long and short rays, a beaded ring cut into it. */
+export function sun(r = 20, rays = 16) {
+  let fill = circ(0, 0, r * 0.52);
   for (let i = 0; i < rays; i++) {
     const a = (i * 2 * Math.PI) / rays;
-    const p1 = rot(r * 0.6, -r * 0.1, a);
-    const p2 = rot(r, 0, a);
-    const p3 = rot(r * 0.6, r * 0.1, a);
-    fill += poly([p1, p2, p3]);
+    const len = i % 2 ? 0.8 : 1;
+    fill += poly([rot(r * 0.58, -r * 0.09, a), rot(r * len, 0, a), rot(r * 0.58, r * 0.09, a)]);
   }
-  // a hole ring drawn as many dots keeps the stamp feel
-  let holes = circ(0, 0, r * 0.14);
-  for (let i = 0; i < 10; i++) {
-    const [x, y] = rot(r * 0.34, 0, (i * 2 * Math.PI) / 10);
-    holes += circ(x, y, r * 0.045);
-  }
+  const holes = circ(0, 0, r * 0.4);
+  const dots = circ(0, 0, r * 0.16) + ringDots(0, 0, r * 0.3, 12, r * 0.045);
+  return { fill, holes, dots };
+}
+
+/** Four-point sparkle, for night skies. */
+export function sparkle(r = 6) {
+  const k = r * 0.22;
+  return { fill: poly([[0, -r], [k, -k], [r, 0], [k, k], [0, r], [-k, k], [-r, 0], [-k, -k]]), holes: '' };
+}
+
+/** Folk tulip on a stem with two leaves; base of the stem at y=0, about 2r tall. */
+export function tulip(r = 12) {
+  let fill = `M${f(-r * 0.55)} ${f(-r * 1.95)}Q${f(-r * 0.6)} ${f(-r * 1.05)} 0 ${f(-r * 1.02)}Q${f(r * 0.6)} ${f(-r * 1.05)} ${f(r * 0.55)} ${f(-r * 1.95)}L${f(r * 0.25)} ${f(-r * 1.62)}L0 ${f(-r * 2.1)}L${f(-r * 0.25)} ${f(-r * 1.62)}Z`;
+  fill += rect(-r * 0.05, -r * 1.1, r * 0.1, r * 1.1);
+  fill += ell(-r * 0.34, -r * 0.42, r * 0.36, r * 0.12, -38) + ell(r * 0.34, -r * 0.42, r * 0.36, r * 0.12, 38);
+  const holes = ell(0, -r * 1.42, r * 0.07, r * 0.22) + circ(-r * 0.27, -r * 1.36, r * 0.06) + circ(r * 0.27, -r * 1.36, r * 0.06);
   return { fill, holes };
+}
+
+/** Sprig of leaves; base at y=0, about 2r tall. */
+export function sprig(r = 10) {
+  let fill = rect(-r * 0.05, -r * 1.9, r * 0.1, r * 1.9) + circ(0, -r * 2, r * 0.14);
+  for (let i = 0; i < 3; i++) {
+    const y = -r * (0.5 + i * 0.5);
+    const k = 1 - i * 0.22;
+    fill += ell(-r * 0.32 * k, y, r * 0.34 * k, r * 0.11 * k, -32) + ell(r * 0.32 * k, y - r * 0.14, r * 0.34 * k, r * 0.11 * k, 32);
+  }
+  return { fill, holes: '' };
 }
 
 /** Echo rings: the Ozvena mark. Dot in the middle, rings of dots around it. */
@@ -72,53 +136,28 @@ export function echo(r = 20) {
   return { fill, holes: '' };
 }
 
-/** Folk sheep facing right, about 64 wide, feet at y=+22. */
-export function sheep() {
-  let fill = '';
-  for (const [x, y, r] of [[-14, -4, 11], [-4, -10, 11], [8, -9, 11], [16, -2, 9], [-18, 6, 9], [-6, 6, 11], [8, 6, 10]]) fill += circ(x, y, r);
-  fill += rect(-13, 12, 5, 11) + rect(7, 12, 5, 11);
-  fill += ell(26, -8, 7.5, 9.5, 18);
-  fill += ell(20, -16, 5, 2.6, -30);
-  const holes = circ(29, -10, 1.8);
-  return { fill, holes };
-}
+// ---------------------------------------------------------------- animals and the train
+// Silhouettes from game-icons.net (CC BY 3.0, see icons-gi.js), placed in the same
+// local coordinates the scenes use. t = translate + scale applied to the 512 box.
+const gi = (d, s, x, y) => ({ fill: d, holes: '', t: { s, x, y } });
+/** Sheep facing right, about 70 wide, centred on x=0, hooves at y=+24. */
+export const sheep = () => gi(GI.sheep, 0.1468, -38.1, -42.1);
+/** Wolf head, about 96 wide, centred on 0,0. */
+export const wolf = () => gi(GI.wolf, 0.2, -51.3, -52);
+/** Steam locomotive facing right: front at x=0, rails at y=45. */
+export const loco = () => gi(GI.loco, 0.1754, -86.8, -42);
+/** Wagon from x to x+62, rails at y=45. */
+export const wagon = (x = 0) => gi(GI.wagon, 0.134, x - 3.35, -20.3);
 
-/** Wolf, facing left (it comes from the right). */
-export function wolf() {
-  const fill = poly([
-    [-48, -6], [-38, -14], [-35, -30], [-28, -17], [-23, -30], [-19, -14], [0, -12], [26, -11], [34, -6], [46, 12], [39, 13], [31, 3],
-    [29, 12], [27, 26], [21, 26], [19, 12], [-12, 12], [-14, 26], [-20, 26], [-22, 10], [-30, 2], [-41, 1], [-47, -2],
-  ]);
-  const holes = poly([[-37, -11], [-31, -12], [-33, -8]]);
-  return { fill, holes };
-}
-
-/** Locomotive, front at x=0, wheels at y≈36. */
-export function loco() {
-  const fill =
-    'M-64 0H-16Q0 0 0 16V32H-64Z' +
-    rect(-56, -12, 10, 13) +
-    rect(-58, -15, 14, 4) +
-    circ(-50, 36, 6.5) +
-    circ(-16, 36, 6.5) +
-    circ(-33, 37, 4) +
-    rect(-66, 30, 68, 3);
-  const holes = rect(-24, 5, 16, 11) + circ(-50, 36, 2) + circ(-16, 36, 2) + rect(-60, 20, 56, 2.5) + circ(-2, 25, 2.2);
-  return { fill, holes };
-}
-
-export function wagon(x = 0) {
-  let fill = rect(x, 0, 58, 32) + circ(x + 13, 36, 6) + circ(x + 45, 36, 6) + rect(x + 58, 18, 6, 4);
-  let holes = rect(x, 20, 58, 2.5) + circ(x + 13, 36, 2) + circ(x + 45, 36, 2);
-  for (let i = 0; i < 3; i++) holes += rect(x + 6 + i * 17, 6, 12, 9);
-  return { fill, holes };
-}
-
-/** Little station house. Door centred on x=0. */
+/** Folk log cottage (salaš / station). Door centred on x=0, ground at y=40. */
 export function house() {
-  const fill = poly([[-34, 0], [0, -24], [34, 0]]) + rect(-28, 0, 56, 40);
-  const holes = rect(-7, 16, 14, 24) + rect(-22, 10, 10, 10) + rect(12, 10, 10, 10) + circ(0, -9, 3.4);
-  return { fill, holes };
+  const fill = poly([[-40, 3], [0, -30], [40, 3]]) + rect(-31, 2, 62, 38) + rect(-34, 37, 68, 4);
+  let holes = rect(-6, 18, 12, 22) + rect(-24, 11, 11, 11) + rect(13, 11, 11, 11);
+  for (const y of [8, 26, 32]) holes += rect(-31, y, 62, 1.5);
+  holes += along(-32, -1, -4, -24, 6, 1.2) + along(4, -24, 32, -1, 6, 1.2);
+  holes += circ(0, -11, 5);
+  const dots = circ(0, -11, 2) + rect(-19, 11, 1.4, 11) + rect(-24, 15.8, 11, 1.4) + rect(17.8, 11, 1.4, 11) + rect(13, 15.8, 11, 1.4);
+  return { fill, holes, dots };
 }
 
 /** A row of teeth pointing down (stalactites / border trim). */
@@ -134,6 +173,28 @@ export function ridge(width, y0, peaks, bottom) {
   peaks.forEach(([x, y]) => pts.push([x, y]));
   pts.push([width, y0], [width, bottom]);
   return poly(pts);
+}
+
+/**
+ * Mountains printed the modrotlač way: a lighter dip for the range, dotted
+ * contour lines for shading and snow caps on the high peaks. peaks alternate
+ * top, valley, top… Returns three paths: range, contours (stroke), snow.
+ */
+export function mountains(width, y0, peaks, bottom) {
+  const range = ridge(width, y0, peaks, bottom);
+  const pts = [[0, y0], ...peaks, [width, y0]];
+  const line = (dy) => 'M' + pts.map(([x, y]) => `${f(x)} ${f(Math.min(bottom - 4, y + dy))}`).join('L');
+  const contours = line(14) + line(28);
+  let snow = '';
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [x, y] = pts[i];
+    const [lx, ly] = pts[i - 1];
+    const [rx, ry] = pts[i + 1];
+    if (!(ly > y && ry > y) || Math.min(ly, ry) - y < 30) continue;
+    const t = (dy, [nx, ny]) => [x + ((nx - x) * dy) / (ny - y), y + dy];
+    snow += poly([[x, y], t(13, [rx, ry]), [x + (t(13, [rx, ry])[0] - x) * 0.4, y + 9], [x, y + 15], [x - (x - t(13, [lx, ly])[0]) * 0.4, y + 9], t(13, [lx, ly])]);
+  }
+  return { range, contours, snow };
 }
 
 /** Scalloped hill edge. */
@@ -153,14 +214,20 @@ export function svgEl(tag, attrs = {}, children = []) {
 }
 
 /** A stamp as an SVG group: resist fill + holes in the cloth colour underneath. */
-export function stamp({ fill, holes }, { ink = INK.resist, cloth = INK.indigo, x = 0, y = 0, s = 1, rotate = 0, cls, edge = 0 } = {}) {
-  const g = svgEl('g', { transform: `translate(${f(x)} ${f(y)}) rotate(${rotate}) scale(${s})` });
-  if (cls) g.setAttribute('class', cls);
+export function stamp({ fill, holes, dots, t }, { ink = INK.resist, cloth = INK.indigo, x = 0, y = 0, s = 1, rotate = 0, cls, edge = 0 } = {}) {
+  const outer = svgEl('g', { transform: `translate(${f(x)} ${f(y)}) rotate(${rotate}) scale(${s})` });
+  const g = t ? svgEl('g', { transform: `translate(${t.x} ${t.y}) scale(${t.s})` }) : outer;
+  if (t) {
+    outer.appendChild(g);
+    edge /= t.s;
+  }
+  if (cls) outer.setAttribute('class', cls);
   // a cut line in the cloth colour keeps overlapping stamps apart
   if (edge) g.appendChild(svgEl('path', { d: fill, fill: cloth, stroke: cloth, 'stroke-width': edge, 'stroke-linejoin': 'round' }));
   g.appendChild(svgEl('path', { d: fill, fill: ink }));
   if (holes) g.appendChild(svgEl('path', { d: holes, fill: cloth }));
-  return g;
+  if (dots) g.appendChild(svgEl('path', { d: dots, fill: ink }));
+  return outer;
 }
 
 /** Ink grain filter: speckles where the dye crept into the resist, slightly chewed edges. */
@@ -179,7 +246,7 @@ const enc = (svg) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 const tile = (w, h, body) => `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'>${body}</svg>`;
 const p = (d, fill) => `<path d='${d}' fill='${fill}'/>`;
 const at = (m, x, y, s, cloth, ink = INK.resist, op = 1) =>
-  `<g transform='translate(${x} ${y}) scale(${s})' opacity='${op}'>${p(m.fill, ink)}${m.holes ? p(m.holes, cloth) : ''}</g>`;
+  `<g transform='translate(${x} ${y}) scale(${s})${m.t ? ` translate(${m.t.x} ${m.t.y}) scale(${m.t.s})` : ''}' opacity='${op}'>${p(m.fill, ink)}${m.holes ? p(m.holes, cloth) : ''}${m.dots ? p(m.dots, ink) : ''}</g>`;
 
 /** Repeating backgrounds, generated from the same stamps and set as CSS variables. */
 export function installPatterns(root = document.documentElement) {

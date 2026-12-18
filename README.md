@@ -48,17 +48,27 @@ All models are open-weight and run on the Cloudflare free tier. No paid API keys
 
 ## Look
 
-Ozvena is printed like **modrotlač**, the Slovak indigo blueprint cloth on the UNESCO heritage list. Two inks only: white resist on indigo. Every picture is a stamp from `public/motifs.js` (flower, sheep, wolf, sun-lantern, locomotive, house), slightly chewed by an ink filter. Cards are pinked or hand-pressed, outlines are stitches, motion is stepped like a print run. The Jaskyňa cave is a dye vat: every chamber is one more dip, so rarer answers sink into darker indigo.
+Ozvena is printed like **modrotlač**, the Slovak indigo blueprint cloth on the UNESCO heritage list. Two inks only: white resist on indigo, in a few shades of dye. Folk ornaments (rosette, sun-lantern, tulip, sprig, cottage) are stamps from `public/motifs.js`, slightly chewed by an ink filter; mountains are shaded with dotted contour lines, meadows are printed in border rows. Cards are pinked or hand-pressed, outlines are stitches, motion is stepped like a print run.
+
+Each game shows one idea, nothing more:
+
+- **Stádo:** a pen of a hundred sheep, one per hundred players. The ones who gave your answer light up; a wrong answer puts a wolf in the pen.
+- **Jaskyňa:** the cave is a dye vat. Every chamber is one more dip, so rarer answers sink your lantern into darker indigo.
+- **Vlak:** your train stops on a timeline; the gap to the station is your delay in years.
 
 The day itself is a print: the home screen shows a 3×3 swatch, one stamped square per answer, filling in as you play.
 
-Layout adapts instead of stretching:
+The layout is one design at every size, not a phone layout stretched or cropped:
 
-- **Phones:** one column, navigation in a stitched dock at the bottom. In a game the scene is the backdrop and the question sheet sits at the bottom.
-- **Tablets:** the same, with the day print laid out in rows.
-- **Wide screens (900 px and up):** navigation moves into the masthead and pages split into two columns (the day print beside the games, filters beside the leaderboard, your card beside the settings). In a game the scene hangs as a framed cloth panel showing the whole picture, with the question sheet beside it.
+- **Scenes** are drawn edge to edge for the screen they are on. The story stays in a 400-wide band in the middle and the landscape simply continues to the sides, so a wide screen sees more country, never a framed or cut-off picture. The question sheet sits at the bottom centre.
+- **Home** is a printed valley across the full width with the day's title and one stamped button, then a single centred column: the games, today's print, the leaderboard.
+- **Navigation** is a stitched dock at the bottom on phones and moves into the masthead from 900 px. Leaderboard, leagues and profile split into two columns there.
 
 Sharing makes a 1080×1350 picture (`public/share-card.js`): your day as a printed swatch, drawn from your scores, ready for Instagram stories.
+
+### Credits
+
+The sheep, wolf, steam locomotive and wagon silhouettes are from [game-icons.net](https://game-icons.net) by Lorc, Delapouite and other authors, licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (`public/icons-gi.js`).
 
 ## Stack
 

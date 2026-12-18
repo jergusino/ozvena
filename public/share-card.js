@@ -1,9 +1,9 @@
 // The shareable picture: today's game printed as a modrotlač swatch, 1080×1350 (Instagram 4:5).
 // Three rows (Stádo, Jaskyňa, Vlak), three tiles each. Every tile is drawn from what you scored:
-//   Stádo   – how many of the nine sheep made it into the flock
+//   Stádo   – a pen of a hundred dots, filled for the share of players who said the same
 //   Jaskyňa – how dark the dip and how deep the lantern hangs; a bloom if you found the treasure
 //   Vlak    – how far from the station your locomotive stopped
-import { INK, flower, sun, sheep, wolf, loco, echo, teeth, rect } from './motifs.js';
+import { INK, flower, rosette, sun, sheep, wolf, loco, echo, teeth, rect } from './motifs.js';
 
 const W = 1080;
 const H = 1350;
@@ -25,11 +25,19 @@ function stampAt(ctx, m, x, y, s = 1, ink = INK.resist, cloth = INK.indigo) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
+  if (m.t) {
+    ctx.translate(m.t.x, m.t.y);
+    ctx.scale(m.t.s, m.t.s);
+  }
   ctx.fillStyle = ink;
   ctx.fill(new Path2D(m.fill));
   if (m.holes) {
     ctx.fillStyle = cloth;
     ctx.fill(new Path2D(m.holes));
+  }
+  if (m.dots) {
+    ctx.fillStyle = ink;
+    ctx.fill(new Path2D(m.dots));
   }
   ctx.restore();
 }
@@ -59,20 +67,19 @@ function tile(ctx, mode, q, x, y, w, h, rand) {
     ctx.strokeRect(x + 14, y + 14, w - 28, h - 28);
     ctx.setLineDash([]);
   } else if (mode === 'stado') {
-    if (!res.valid) stampAt(ctx, wolf(), x + w / 2, y + h / 2 + 4, 2.2, INK.resist, bg);
+    if (!res.valid) stampAt(ctx, wolf(), x + w / 2, y + h / 2 + 6, 1.7, INK.resist, bg);
     else {
-      const n = Math.max(1, Math.round((res.score / 100) * 9));
-      for (let i = 0; i < 9; i++) {
-        const cx = x + 46 + (i % 3) * ((w - 150) / 2);
-        const cy = y + 40 + Math.floor(i / 3) * ((h - 80) / 2);
-        if (i < n) stampAt(ctx, sheep(), cx, cy, 0.85, INK.resist, bg);
-        else {
-          ctx.fillStyle = INK.resist;
-          ctx.beginPath();
-          ctx.arc(cx, cy + 4, 4, 0, Math.PI * 2);
-          ctx.fill();
-        }
+      // the pen in miniature: a hundred dots, the ones who agreed with you filled
+      const n = Math.max(1, Math.round(res.pct ?? res.score));
+      const cell = (h - 56) / 10;
+      for (let i = 0; i < 100; i++) {
+        ctx.globalAlpha = i < n ? 1 : 0.22;
+        ctx.fillStyle = INK.resist;
+        ctx.beginPath();
+        ctx.arc(x + 28 + cell * ((i % 10) + 0.5), y + 28 + cell * (Math.floor(i / 10) + 0.5), cell * 0.3, 0, Math.PI * 2);
+        ctx.fill();
       }
+      ctx.globalAlpha = 1;
     }
   } else if (mode === 'jaskyna') {
     ctx.save();
@@ -90,7 +97,7 @@ function tile(ctx, mode, q, x, y, w, h, rand) {
     ctx.lineTo(x + w / 2, ly - 22);
     ctx.stroke();
     ctx.setLineDash([]);
-    if (res.foundTreasure) stampAt(ctx, flower(54), x + w / 2, ly, 1, INK.resist, bg);
+    if (res.foundTreasure) stampAt(ctx, rosette(34), x + w / 2, ly, 1, INK.resist, bg);
     else if (res.valid) stampAt(ctx, sun(26), x + w / 2, ly, 1, INK.resist, bg);
     else {
       ctx.fillStyle = INK.resist;
@@ -111,7 +118,7 @@ function tile(ctx, mode, q, x, y, w, h, rand) {
     ctx.fill(new Path2D(rect(sx - 26, ty - 70, 52, 26)));
     if (res.valid) {
       const off = Math.min(w - 180, Math.sqrt(res.delay || 0) * 26);
-      stampAt(ctx, loco(), sx - off - 4, ty, 1.1, INK.resist, bg);
+      stampAt(ctx, loco(), sx - off - 4, ty - 8, 1.1, INK.resist, bg);
       ctx.font = '30px "Young Serif"';
       ctx.textAlign = 'left';
       ctx.fillText(res.delay === 0 ? 'načas' : `+${res.delay}`, x + 16, y + 40);
