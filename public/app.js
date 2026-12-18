@@ -298,7 +298,7 @@ async function renderHome() {
       { class: 'links' },
       h('a', { href: '#/ako' }, 'Ako hrať'),
       h('a', { href: '#/sukromie' }, 'Súkromie'),
-      h('a', { href: 'https://github.com/', id: 'src-link', rel: 'noopener' }, 'Zdrojový kód'),
+      h('a', { href: 'https://github.com/jergusino/ozvena', id: 'src-link', rel: 'noopener' }, 'Zdrojový kód'),
     ),
   );
   mount(page);
