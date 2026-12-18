@@ -17,10 +17,11 @@ function listPrompt(mode, avoid) {
       ? `Režim STÁDO: hráč sa snaží napísať odpoveď, ktorú napíše čo NAJVIAC ľudí. Kategória musí mať jasných favoritov (napr. „Vymenuj ovocie", „Vymenuj niečo, čo nájdeš v chladničke", „Vymenuj zviera s dlhým krkom").`
       : `Režim JASKYŇA: hráč hľadá čo NAJVZÁCNEJŠIU, ale správnu odpoveď. Kategória musí mať aspoň 80 rôznych platných odpovedí, ktoré pozná bežný človek (napr. „Vymenuj zviera", „Vymenuj európske mesto", „Vymenuj niečo okrúhle").`;
   return `${goal}
-Vytvor ${PER_MODE} otázky, každú z úplne inej oblasti (jedlo, príroda, domácnosť, šport, kultúra, geografia, telo, škola, práca, cestovanie, technika...). Kategórie nech sú široko známe a rovnako dobre hrateľné pre Slovákov aj Čechov.
+Vytvor ${PER_MODE} otázky, každú z inej oblasti. Vyberaj z týchto oblastí: ${mode === 'stado' ? 'domácnosť, jedlo a pitie, škola, oblečenie, sviatky a zvyky, ľudské telo, doprava, voľný čas, obchod' : 'príroda a zvieratá, rastliny, geografia sveta, šport, hudba, veda a vesmír, povolania, rozprávky a príbehy, materiály'}. Kategórie nech sú široko známe a rovnako dobre hrateľné pre Slovákov aj Čechov.
 Nepoužívaj tieto nedávne kategórie: ${avoid.join(', ') || 'žiadne'}.
 Ku každej otázke daj 25 skutočných odpovedí od najčastejších po vzácne. "pop" = odhad, koľko % hráčov napíše práve túto odpoveď (súčet približne 100). "alt" = bežné varianty, skratky, české tvary.
 ${mode === 'jaskyna' ? '"treasure" = jedna zaujímavá, reálna a veľmi vzácna odpoveď, ktorú pozná málokto, ale každý ju po prezradení uzná.' : ''}
+"prompt" je v jednotnom čísle, napr. „Vymenuj strom", nie „Vymenuj stromy".
 JSON: {"questions":[{"category":"krátky názov","prompt":"Vymenuj ...","answers":[{"a":"tvar v 1. páde","alt":["..."],"pop":12}]${mode === 'jaskyna' ? ',"treasure":"..."' : ''}}]}`;
 }
 
@@ -71,10 +72,29 @@ export function validateQuestions(mode, raw) {
   return out;
 }
 
+const REVIEW = `Si prísny korektor slovenskej hry. Dostaneš JSON s otázkami a odpoveďami, ktoré navrhol iný model. Oprav ho:
+- Vyhoď každú odpoveď, ktorá neexistuje, je vymyslená, nepatrí do kategórie alebo je duplicitná.
+- Každý názov "a" prepíš do spisovnej slovenčiny v 1. páde (české tvary daj do "alt"). Vlastné mená diel a značiek nechaj v ich bežnom tvare.
+- Skontroluj "pop" (koľko % Slovákov by to napísalo): bežné veci vysoko, zriedkavé nízko. Pri rokoch skontroluj, že "year" je správny; ak si nie si istý, odpoveď vyhoď.
+- "prompt" nech je krátka otázka „Vymenuj …" v jednotnom čísle (napr. „Vymenuj strom").
+- Poklad ("treasure", ak je) musí byť skutočná, platná a vzácna odpoveď.
+Zachovaj presne rovnakú JSON štruktúru. Odpovedaj IBA JSON.`;
+
 async function aiQuestions(env, mode, avoid) {
   const user = mode === 'vlak' ? vlakPrompt(avoid) : listPrompt(mode, avoid);
-  const { text } = await runModel(env, MODEL_SMART, SYSTEM, user, { effort: 'medium', maxTokens: 9000, timeoutMs: 120000 });
-  return validateQuestions(mode, extractJson(text));
+  const { text } = await runModel(env, MODEL_SMART, SYSTEM, user, { effort: 'medium', maxTokens: 9000, timeoutMs: 300000 });
+  const draft = validateQuestions(mode, extractJson(text));
+  if (!draft.length) throw new Error(`draft unusable (${text.length} chars): ${text.slice(0, 120)}`);
+  // Second pass: the model reviews its own list (hallucinations, Czech forms, popularity).
+  try {
+    const compact = { questions: draft.map(({ category, prompt, unit, treasure, answers }) => ({ category, prompt, unit, treasure, answers })) };
+    const { text: fixed } = await runModel(env, MODEL_SMART, REVIEW, JSON.stringify(compact), { effort: 'medium', maxTokens: 9000, timeoutMs: 300000 });
+    const reviewed = validateQuestions(mode, extractJson(fixed));
+    if (reviewed.length >= draft.length) return reviewed;
+  } catch (e) {
+    console.log('review failed', mode, e.message);
+  }
+  return draft;
 }
 
 function fallbackQuestions(mode, day, avoid) {
@@ -99,6 +119,7 @@ export async function ensureDay(env, day, { useAi = true } = {}) {
   if (exists) return { created: false };
   const sets = {};
   const sources = [];
+  const errors = [];
   // The three modes are generated in parallel (each call takes ~30-60 s).
   await Promise.all(
     ['stado', 'jaskyna', 'vlak'].map(async (mode) => {
@@ -109,7 +130,9 @@ export async function ensureDay(env, day, { useAi = true } = {}) {
           qs = (await aiQuestions(env, mode, avoid)).filter((q) => !avoid.includes(q.category));
         } catch (e) {
           console.log('ai generation failed', mode, e.message);
+          errors.push(`${mode}: ${e.message}`);
         }
+        if (qs.length < PER_MODE) errors.push(`${mode}: only ${qs.length} usable AI questions`);
       }
       if (qs.length < PER_MODE) {
         const used = new Set(qs.map((q) => q.category));
@@ -120,9 +143,9 @@ export async function ensureDay(env, day, { useAi = true } = {}) {
   );
   for (const mode of ['stado', 'jaskyna', 'vlak']) sources.push(...sets[mode].map((q) => q.source));
   // another run may have finished first
-  if (await env.DB.prepare('SELECT day FROM days WHERE day = ?').bind(day).first()) return { created: false };
+  if (await env.DB.prepare('SELECT day FROM days WHERE day = ?').bind(day).first()) return { created: false, errors };
   await storeDay(env, day, sets, sources.every((s) => s === 'ai') ? 'ai' : sources.some((s) => s === 'ai') ? 'mixed' : 'fallback');
-  return { created: true };
+  return { created: true, errors };
 }
 
 async function storeDay(env, day, sets, source) {

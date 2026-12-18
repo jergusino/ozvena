@@ -4,12 +4,9 @@
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  "assets": {
-    "directory": "./public",
-    "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
-  },
+  "preview_urls": false,
+  // The game files in /public are bundled into the worker (src/assets.gen.js).
+  "build": { "command": "node scripts/build-assets.mjs" },
   "ai": { "binding": "AI" },
   "d1_databases": [
     { "binding": "DB", "database_name": "ozvena", "database_id": "a21e6218-2b7c-42c7-82a3-2727c5f93579" }
@@ -22,12 +19,6 @@
     // Offline dev and tests: no Workers AI, backup questions only.
     "local": {
       "name": "ozvena-local",
-      "assets": {
-        "directory": "./public",
-        "binding": "ASSETS",
-        "not_found_handling": "single-page-application",
-        "run_worker_first": ["/api/*"]
-      },
       "d1_databases": [{ "binding": "DB", "database_name": "ozvena-local", "database_id": "local" }],
       "vars": { "LAUNCH_DAY": "2026-12-18", "AI_DAILY_BUDGET": "9000", "MOCK_AI": "1", "ADMIN_TOKEN": "local-admin-token-1234567890" }
     }

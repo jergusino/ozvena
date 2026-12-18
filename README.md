@@ -16,6 +16,7 @@ Each mode has 3 questions with a 20–25 second timer. That makes about 3 minute
 
 - **Questions:** every night a cron job asks an open-weight model (`gpt-oss-120b` on Cloudflare Workers AI) for tomorrow's questions, with seed answers and popularity guesses for each one. Code checks the output and throws away junk. A hand-checked backup bank fills any gap, so the game never breaks.
 - **Answer checking:** a typed answer is first matched locally (diacritics, case, small typos). Anything new goes to the AI judge. It accepts typos, other grammatical cases, Czech and abbreviations, returns the proper Slovak name and guesses its popularity (or year). The verdict is cached, so everyone gets the same ruling for the same text.
+- **Appeals:** if the judge rejects an answer, the player can tap "Nesúhlasím". Two other open models (Llama 4 Scout and Gemma) vote. Only if both accept it does the answer count, and then it counts for everyone. One appeal per question, at most 3 a day per player.
 - **Scoring:** the AI's popularity guess counts as 25 "virtual players". Real answers take over as people play.
 - **Moderation:** nicknames and group names are checked by a blocklist and the AI.
 
@@ -28,7 +29,7 @@ All models are open-weight and run on the Cloudflare free tier. No paid API keys
 | 1 | Small market (5M Slovaks) | Works with very few players, because the AI guesses popularity until real data exists. Accepts Czech answers, so the Czech market is open too. |
 | 2 | Ponor was first | Different game: 3 modes, two of which (Stádo, Vlak) Ponor doesn't have. Groups take one tap to join through an invite link. |
 | 3 | Feels like a copy | Own modes, own Slovak theme (salaš, caves, trains, Čičmany ornaments), own animations. |
-| 4 | Slovak grammar breaks checking | Local matching without diacritics plus an AI judge that understands cases, typos and Czech. Players can flag a ruling ("Nesúhlasím"). |
+| 4 | Slovak grammar breaks checking | Local matching without diacritics plus an AI judge that understands cases, typos and Czech. Rejected answers can be appealed to a panel of two other models ("Nesúhlasím"). |
 | 5 | Content grind | The AI writes every day's set. Code validates it. The backup bank covers failures. |
 | 6 | One known best answer | Stádo and Jaskyňa are scored against other players, not fixed facts. Vlak uses a new target year every day, chosen from the middle of the answer spread, so there is no single "best" answer. |
 | 7 | Googling | 20–25 s timer enforced on the server. The question text is only sent when your timer starts. Leaving the tab is shown as 👀 on the leaderboard. |

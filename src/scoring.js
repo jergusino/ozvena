@@ -93,6 +93,12 @@ export function matchAnswer(norm, answers) {
   for (const a of answers) {
     if ((a.altNorms || []).includes(norm)) return a;
   }
+  // One stray letter typed after a known word ("smrekk", "jablkoo") is a typo, not a new answer.
+  if (norm.length >= 6) {
+    const stem = norm.slice(0, -1);
+    const hits = answers.filter((a) => a.norm === stem || (a.altNorms || []).includes(stem));
+    if (hits.length === 1) return hits[0];
+  }
   const budget = typoBudget(norm.length);
   if (budget === 0) return null;
   let best = null;

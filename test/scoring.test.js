@@ -147,3 +147,10 @@ test('validateQuestions drops junk', () => {
   assert.equal(qs.length, 1);
   assert.equal(qs[0].prompt, 'Vymenuj hru');
 });
+
+test('one extra trailing letter matches a known 5+ letter answer', () => {
+  const ans = [{ id: 1, norm: 'smrek', altNorms: [] }, { id: 2, norm: 'lipa', altNorms: [] }];
+  assert.equal(matchAnswer('smrekk', ans)?.id, 1);
+  assert.equal(matchAnswer('smreky', ans)?.id, 1);
+  assert.equal(matchAnswer('lipan', ans), null); // short words stay strict
+});

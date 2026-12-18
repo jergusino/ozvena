@@ -523,16 +523,23 @@ async function renderPlay(mode) {
       {
         class: 'linkbtn',
         onclick: async () => {
+          reportBtn.disabled = true;
+          reportBtn.textContent = res.valid ? 'Posielam…' : 'Porota dvoch ďalších AI rozhoduje…';
           try {
-            await api('/api/report', { method: 'POST', body: { qid: q.id } });
-            reportBtn.textContent = 'Nahlásené, pozrieme sa na to.';
-            reportBtn.disabled = true;
+            const r = await api('/api/report', { method: 'POST', body: { qid: q.id } });
+            if (r.accepted) {
+              toast('Odvolanie uznané! Odpoveď platí.');
+              scene = SCENES[mode](r.result.target);
+              sceneBox.replaceChildren(scene.el);
+              return showResult(r.result);
+            }
+            reportBtn.textContent = r.appealed ? 'Porota trvá na svojom. Nahlásené na kontrolu.' : 'Nahlásené, pozrieme sa na to.';
           } catch (e) {
-            toast(e.message);
+            reportBtn.textContent = e.status === 429 ? 'Dnes už nemáš odvolania (max 3).' : e.message;
           }
         },
       },
-      'Nesúhlasím s hodnotením',
+      res.valid ? 'Nesúhlasím s hodnotením' : res.appealed ? '' : 'Nesúhlasím, odpoveď je správna',
     );
     box.replaceChildren(
       h(
@@ -544,7 +551,7 @@ async function renderPlay(mode) {
         h('p', { class: 'note' }, res.tier.note),
         extra,
         h('button', { class: 'btn block', onclick: () => (last ? renderModeSummary(mode) : renderPlay(mode)) }, last ? 'Výsledky' : 'Ďalšia otázka'),
-        res.raw ? h('div', { class: 'center' }, reportBtn) : null,
+        res.raw && !res.appealed && res.reason !== 'late' ? h('div', { class: 'center' }, reportBtn) : null,
       ),
     );
     box.querySelector('.btn').focus();
@@ -950,7 +957,7 @@ function renderHow() {
     ['🐑 Stádo', MODES.stado.rule, 'Body = ako blízko si k najčastejšej odpovedi (0–100). Kým hrá málo ľudí, popularitu odhaduje AI, potom rozhodujú hráči.'],
     ['🦇 Jaskyňa', MODES.jaskyna.rule, 'Bežná odpoveď = 10 bodov. Čím vzácnejšia, tým viac, až po 99. Každá otázka má jeden skrytý poklad za 100. Odpovede typu „technicky áno" (paradajka ako ovocie) dostanú len 15.'],
     ['🚂 Vlak', MODES.vlak.rule, 'Presne načas = 100 bodov. Každý rok meškania body ubúdajú.'],
-    ['Kto rozhoduje?', 'Odpovede hodnotí AI (otvorené modely). Toleruje preklepy, diakritiku, pády aj češtinu. Ak nesúhlasíš, ťukni na „Nesúhlasím".'],
+    ['Kto rozhoduje?', 'Odpovede hodnotí AI (otvorené modely). Toleruje preklepy, diakritiku, pády aj češtinu. Ak ti odmietne skutočnú vec, ťukni na „Nesúhlasím" a rozhodne porota dvoch ďalších AI (3 odvolania denne).'],
     ['Fair play', 'Na odpoveď máš 20–25 sekúnd, takže googliť sa veľmi nedá. Ak počas otázky odídeš z hry, v rebríčku máš 👀.'],
     ['Partie a séria', 'Založ si partiu a pošli kamošom odkaz. Rebríček je denný aj týždenný. 🔥 = koľko dní v rade hráš.'],
   ]);

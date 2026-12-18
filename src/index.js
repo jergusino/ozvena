@@ -1,6 +1,6 @@
 // Ozvena — API worker. Static files in /public are served by Workers Static Assets.
 import { ensureDay } from './content.js';
-import { judgeAnswer, moderateNick, aiUsedToday } from './ai.js';
+import { judgeAnswer, moderateNick, aiUsedToday, appealPanel } from './ai.js';
 import {
   MODES,
   shares,
@@ -14,6 +14,7 @@ import {
   matchAnswer,
   CAVE_METERS_PER_POINT,
 } from './scoring.js';
+import { ASSET_FILES } from './assets.gen.js';
 import { normalize, gameDay, addDays, weekStart, sha256, randomId, cleanText, clamp, rng } from './util.js';
 
 const GRACE_MS = 4000;
@@ -379,15 +380,59 @@ async function answer(env, request) {
   return json({ result });
 }
 
+/**
+ * "Nesúhlasím": a rejected answer goes to an appeal panel of two other models.
+ * If both accept it, the answer is re-scored and the verdict is cached for everyone.
+ */
 async function report(env, request) {
   const p = await currentPlayer(env, request);
   const data = await body(request);
-  const pl = await env.DB.prepare('SELECT raw FROM plays WHERE player_id = ? AND qid = ?').bind(p.id, String(data.qid || '')).first();
-  if (!pl) throw new HttpError(404, 'Nič na nahlásenie.');
-  await env.DB.prepare('INSERT OR IGNORE INTO reports (qid, player_id, raw, created_at) VALUES (?,?,?,?)')
-    .bind(String(data.qid), p.id, pl.raw, Date.now())
+  const qid = String(data.qid || '');
+  const pl = await env.DB.prepare('SELECT * FROM plays WHERE player_id = ? AND qid = ?').bind(p.id, qid).first();
+  if (!pl || !pl.answered_at) throw new HttpError(404, 'Nič na nahlásenie.');
+  const ins = await env.DB.prepare('INSERT OR IGNORE INTO reports (qid, player_id, raw, created_at) VALUES (?,?,?,?)')
+    .bind(qid, p.id, pl.raw, Date.now())
     .run();
-  return json({ ok: true });
+  const prev = JSON.parse(pl.result || 'null');
+  // one appeal per question; only rejected answers go to the panel
+  const appealable =
+    ins.meta.changes && prev && !prev.valid && ['invalid', 'cached', 'ai_unavailable'].includes(prev.reason) && pl.raw;
+  if (!appealable) return json({ ok: true, appealed: false });
+  const q = await getQuestion(env, qid);
+  await hit(env, 'appeal', p.id, 3);
+  const verdict = await appealPanel(env, q, pl.raw);
+  if (!verdict?.valid) return json({ ok: true, appealed: true, accepted: false });
+
+  const cnorm = normalize(verdict.canonical);
+  const { results } = await env.DB.prepare('SELECT * FROM answers WHERE qid = ?').bind(q.id).all();
+  const answers = parseAnswers(results);
+  let ans = answers.find((a) => a.norm === cnorm) || matchAnswer(cnorm, answers);
+  if (q.mode === 'vlak' && !ans && !verdict.year) return json({ ok: true, appealed: true, accepted: false });
+  if (!ans) {
+    const ins = await env.DB.prepare(
+      `INSERT INTO answers (qid, canonical, norm, alts, pop, year, tricky, count, source) VALUES (?,?,?,?,?,?,0,0,'appeal')
+       ON CONFLICT(qid, norm) DO UPDATE SET source = source RETURNING *`,
+    )
+      .bind(q.id, verdict.canonical, cnorm, '[]', 0.5, verdict.year ?? null)
+      .first();
+    ans = { ...ins, altNorms: [] };
+    answers.push(ans);
+  }
+  const result = buildResult(q, ans, answers, null);
+  result.raw = pl.raw;
+  result.appealed = true;
+  const [upd] = await env.DB.batch([
+    env.DB.prepare('UPDATE plays SET answer_id = ?, score = ?, result = ? WHERE player_id = ? AND qid = ? AND answer_id IS NULL').bind(
+      ans.id,
+      result.score,
+      JSON.stringify(result),
+      p.id,
+      q.id,
+    ),
+    env.DB.prepare('INSERT OR REPLACE INTO verdicts (qid, norm, answer_id) VALUES (?,?,?)').bind(q.id, normalize(pl.raw), ans.id),
+  ]);
+  if (upd.meta.changes) await env.DB.prepare('UPDATE answers SET count = count + 1 WHERE id = ?').bind(ans.id).run();
+  return json({ ok: true, appealed: true, accepted: true, result });
 }
 
 // ---------- leaderboards & leagues ----------
@@ -560,6 +605,29 @@ async function cron(env) {
   ]);
 }
 
+// ---------- static files ----------
+
+const SECURITY_HEADERS = {
+  'content-security-policy':
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.bunny.net; font-src https://fonts.bunny.net; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'",
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+};
+
+function serveAsset(request, url) {
+  // Unknown paths fall back to the app shell (hash routing does the rest).
+  const file = ASSET_FILES[url.pathname] || ASSET_FILES['/index.html'];
+  const headers = {
+    ...SECURITY_HEADERS,
+    'content-type': file.type,
+    etag: file.etag,
+    'cache-control': file.type.startsWith('text/html') ? 'no-cache' : 'public, max-age=300',
+  };
+  if (request.headers.get('if-none-match') === file.etag) return new Response(null, { status: 304, headers });
+  return new Response(request.method === 'HEAD' ? null : file.body, { headers });
+}
+
 // ---------- router ----------
 
 const routes = [
@@ -581,7 +649,7 @@ const routes = [
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    if (!url.pathname.startsWith('/api/')) return serveAsset(request, url);
     try {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         // Same-origin only: blocks other sites from posting on a player's behalf.
