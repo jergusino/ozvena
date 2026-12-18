@@ -1,14 +1,14 @@
 // The shareable picture: today's game printed as a modrotlač swatch, 1080×1350 (Instagram 4:5).
-// Three rows (Stádo, Jaskyňa, Vlak), three tiles each. Every tile is drawn from what you scored:
-//   Stádo   – a pen of a hundred dots, filled for the share of players who said the same
+// Three rows (Šarkan, Jaskyňa, Vlak), three tiles each. Every tile is drawn from what you scored:
+//   Šarkan  – how high the kite flies; the more players said the same, the higher
 //   Jaskyňa – how dark the dip and how deep the lantern hangs; a bloom if you found the treasure
 //   Vlak    – how far from the station your locomotive stopped
-import { INK, flower, rosette, sun, sheep, wolf, loco, echo, teeth, rect } from './motifs.js';
+import { INK, flower, rosette, sun, kite, loco, echo, teeth, rect } from './motifs.js';
 
 const W = 1080;
 const H = 1350;
 const MODES = [
-  ['stado', 'Stádo'],
+  ['stado', 'Šarkan'],
   ['jaskyna', 'Jaskyňa'],
   ['vlak', 'Vlak'],
 ];
@@ -67,20 +67,26 @@ function tile(ctx, mode, q, x, y, w, h, rand) {
     ctx.strokeRect(x + 14, y + 14, w - 28, h - 28);
     ctx.setLineDash([]);
   } else if (mode === 'stado') {
-    if (!res.valid) stampAt(ctx, wolf(), x + w / 2, y + h / 2 + 6, 1.7, INK.resist, bg);
-    else {
-      // the pen in miniature: a hundred dots, the ones who agreed with you filled
-      const n = Math.max(1, Math.round(res.pct ?? res.score));
-      const cell = (h - 56) / 10;
-      for (let i = 0; i < 100; i++) {
-        ctx.globalAlpha = i < n ? 1 : 0.22;
-        ctx.fillStyle = INK.resist;
-        ctx.beginPath();
-        ctx.arc(x + 28 + cell * ((i % 10) + 0.5), y + 28 + cell * (Math.floor(i / 10) + 0.5), cell * 0.3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    }
+    // the kite at its height over a strip of roofs, as in the app's day tiles
+    const k = Math.min(w, h) / 100;
+    ctx.fillStyle = INK.indigo;
+    ctx.fillRect(x, y + h - 8 * k, w, 8 * k);
+    for (const rx of [0.08, 0.7]) ctx.fill(new Path2D(`M${x + rx * w} ${y + h - 8 * k}l${8 * k} ${-7 * k}l${8 * k} ${7 * k}z`));
+    const ky = y + (res.valid ? h - 24 * k - (res.score / 100) * (h - 52 * k) : h - 16 * k);
+    const kx = x + w * (res.valid ? 0.55 : 0.5);
+    ctx.strokeStyle = INK.resist;
+    ctx.lineWidth = 1.8 * k;
+    ctx.setLineDash([2.5 * k, 3 * k]);
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.2, y + h - 4 * k);
+    ctx.quadraticCurveTo(kx - 10 * k, ky + 34 * k, kx, ky + 6 * k);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.save();
+    ctx.translate(kx, ky);
+    if (!res.valid) ctx.rotate((-70 * Math.PI) / 180);
+    stampAt(ctx, kite(12), 0, 0, k, INK.saffron, bg);
+    ctx.restore();
   } else if (mode === 'jaskyna') {
     ctx.save();
     ctx.translate(x, y);
@@ -132,7 +138,7 @@ function tile(ctx, mode, q, x, y, w, h, rand) {
   ctx.restore();
   // score stamped in the corner
   if (res) {
-    ctx.fillStyle = INK.resist;
+    ctx.fillStyle = INK.saffron;
     ctx.fillRect(x + w - 74, y + h - 52, 74, 52);
     ctx.fillStyle = INK.indigo;
     ctx.font = '34px "Young Serif"';

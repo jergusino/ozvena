@@ -104,8 +104,8 @@ test('vlakTarget is deterministic per seed and inside the answer range', () => {
 });
 
 test('tiers', () => {
-  assert.equal(herdTier(0, false).key, 'vlk');
-  assert.equal(herdTier(95).key, 'srdce');
+  assert.equal(herdTier(0, false).key, 'bezvetrie');
+  assert.equal(herdTier(95).key, 'oblaky');
   assert.equal(caveTier(100).key, 'poklad');
   assert.equal(caveTier(15, true, true).key, 'chytrak');
   assert.equal(vlakTier(0).key, 'nacas');

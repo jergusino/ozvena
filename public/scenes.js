@@ -1,8 +1,8 @@
 // Scenes, printed in modrotlač. Each one shows what your score means:
-//   Stádo   – your sheep runs to the flock; closer = more common answer.
+//   Šarkan  – your kite climbs over the village; higher = more common answer.
 //   Jaskyňa – your lantern sinks into the dye vat of the cave; deeper and darker = rarer answer.
 //   Vlak    – your train stops on the timeline; distance to the station = years of delay.
-import { INK, svgEl as svg, stamp, inkFilter, flower, rosette, sun, sparkle, tulip, sprig, echo, sheep, wolf, loco, wagon, house, mountains, teeth, scallops, circ, rect } from './motifs.js';
+import { INK, svgEl as svg, stamp, inkFilter, flower, rosette, sun, sparkle, tulip, sprig, echo, kite, bow, tower, loco, wagon, house, mountains, teeth, scallops, circ, rect } from './motifs.js';
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = (ms) => new Promise((r) => setTimeout(r, reduced() ? 0 : ms));
@@ -125,66 +125,132 @@ function meadow(g, W, ox, y0, y1, cloth, { avoid = () => false, band = 120 } = {
   }
 }
 
-// ---------------------------------------------------------------- STÁDO
-// A pen of a hundred sheep. Each stands for one in a hundred players; the ones
-// who said what you said light up. One idea, nothing running around.
-const PEN = { x: 40, y: 122, w: 320, h: 190, cols: 10, rows: 10 };
+// ---------------------------------------------------------------- ŠARKAN
+// The cave turned upside down: a kite over the village. The more players wrote
+// what you wrote, the more wind, the higher it climbs. Every band of sky is one
+// dip lighter, edged with a row of printed clouds.
+const SKY_LOW = 300; // kite height at score 0, just over the roofs (all of it clears the result sheet)
+const SKY_SPAN = 208;
+const GROUND = 338;
+const skyY = (score) => SKY_LOW - (Math.max(0, Math.min(100, score)) / 100) * SKY_SPAN;
+const SKY_LAYERS = [
+  [0, INK.indigo, 'Nad strechami'],
+  [20, INK.dusk, 'Nad zvonicou'],
+  [40, INK.wash, 'Nad lesom'],
+  [60, '#3e5196', 'Nad hrebeňom'],
+  [80, '#4a5da2', 'V oblakoch'],
+];
+const fmtPct = (n) => `${String(n).replace('.', ',')} %`;
+
 export function stadoScene() {
   const { W, ox } = sceneSize();
+  const cx = ox + 200;
   const s = root(INK.indigo, W);
-  const cw = PEN.w / PEN.cols;
-  const ch = PEN.h / PEN.rows;
-  const x0 = ox + PEN.x;
-  // the pen: a stitched fence with posts at the corners
-  const fence = svg('g', { filter: 'url(#ink)' });
-  fence.appendChild(svg('rect', { x: x0 - 12, y: PEN.y - 12, width: PEN.w + 24, height: PEN.h + 20, fill: INK.deep }));
-  fence.appendChild(svg('rect', { x: x0 - 6, y: PEN.y - 6, width: PEN.w + 12, height: PEN.h + 8, fill: 'none', stroke: INK.resist, 'stroke-width': 2, 'stroke-dasharray': '6 5', opacity: 0.55 }));
-  for (const [px, py] of [[x0 - 12, PEN.y - 12], [x0 + PEN.w + 6, PEN.y - 12], [x0 - 12, PEN.y + PEN.h + 2], [x0 + PEN.w + 6, PEN.y + PEN.h + 2]]) fence.appendChild(svg('path', { d: rect(px, py, 6, 6), fill: INK.resist }));
-  s.appendChild(fence);
-  // the flock, faint until it answers
-  const flock = [];
-  const g = svg('g');
-  for (let i = 0; i < PEN.cols * PEN.rows; i++) {
-    const c = i % PEN.cols;
-    const r = Math.floor(i / PEN.cols);
-    const st = stamp(sheep(), { x: x0 + c * cw + cw / 2, y: PEN.y + r * ch + ch / 2 - 2, s: 0.31, cloth: INK.deep });
-    st.setAttribute('opacity', 0.2);
-    g.appendChild(st);
-    flock.push(st);
+  // the sky is printed flat, so the grain doesn't fizz on the lighter dips
+  const sky = svg('g');
+  s.appendChild(sky);
+  const print = svg('g', { filter: 'url(#ink)' });
+  s.appendChild(print);
+
+  // sky: bands from the top down, so each lower (darker) one is printed over the one above
+  for (let i = SKY_LAYERS.length - 1; i >= 0; i--) {
+    const [from, color] = SKY_LAYERS[i];
+    const top = i + 1 < SKY_LAYERS.length ? skyY(SKY_LAYERS[i + 1][0]) : 0;
+    sky.appendChild(svg('rect', { x: 0, y: top, width: W, height: skyY(from) - top + (i === 0 ? 200 : 0), fill: color }));
   }
-  s.appendChild(g);
-  // a sewn-on tag with the share, shown once it is known
-  const tag = svg('g', { opacity: 0 });
-  const tagBg = svg('path', { fill: INK.resist });
-  const tagText = text({ x: ox + 200, y: PEN.y - 26, 'text-anchor': 'middle', 'font-size': 22, fill: INK.indigo }, '');
-  tag.appendChild(tagBg);
-  tag.appendChild(tagText);
-  s.appendChild(tag);
-  const showTag = (label) => {
-    tagText.textContent = label;
-    const w = Math.max(120, label.length * 11.5 + 28);
-    tagBg.setAttribute('d', rect(ox + 200 - w / 2, PEN.y - 50, w, 32));
-    tag.setAttribute('opacity', 1);
+  // a row of cloud scallops hangs from each lighter band, a bead of resist under each
+  SKY_LAYERS.forEach(([from, color], i) => {
+    if (i === 0) return;
+    const y = skyY(from);
+    const r = 9 + i * 1.5;
+    sky.appendChild(svg('path', { d: scallops(W, y, r), fill: color }));
+    let beads = '';
+    for (let x = -r; x < W + r; x += r * 1.6) beads += circ(x, y + r + 6, 1.7);
+    print.appendChild(svg('path', { d: beads, fill: INK.resist, opacity: 0.5 }));
+  });
+  skyPrint(print, W, 80, skyY(60), 31, { sparkles: 3, dots: 8 });
+
+  // the village on its hill
+  print.appendChild(svg('rect', { x: 0, y: GROUND, width: W, height: 800 - GROUND, fill: INK.deep }));
+  hillEdge(print, W, GROUND + 2, 12, INK.deep, false);
+  for (let k = Math.floor(-ox / 400) - 1; k * 400 + ox < W + 400; k++) {
+    for (const [dx, m, sc] of [[30, house, 0.6], [92, house, 0.5], [172, tower, 0.7], [364, house, 0.6]]) {
+      const x = ox + k * 400 + dx;
+      if (x < -60 || x > W + 60) continue;
+      const st = stamp(m(), { x, y: GROUND - 40 * sc - 2, s: sc, cloth: INK.indigo });
+      if (k !== 0) st.setAttribute('opacity', 0.5);
+      print.appendChild(st);
+    }
+  }
+  meadow(print, W, ox, GROUND + 70, 800, INK.deep);
+
+  // altitude gauge on the left, like the cave's depth gauge
+  const gx = ox + 38;
+  const gauge = svg('g', { 'font-family': 'Atkinson, sans-serif', 'font-size': 11, 'font-weight': 700, fill: INK.resist });
+  SKY_LAYERS.forEach(([from, , name]) => {
+    const y = skyY(from);
+    gauge.appendChild(svg('path', { d: rect(gx - 14, y - 12, 10, 2.5), fill: INK.resist, opacity: 0.7 }));
+    const t = svg('text', { x: gx, y: y - 7, opacity: 0.85 });
+    t.textContent = `${from * 5} m · ${name}`;
+    gauge.appendChild(t);
+  });
+  s.appendChild(gauge);
+
+  // the flyer's reel on the hill, the string and the kite
+  const ax = cx - 64;
+  const ay = GROUND + 6;
+  const reel = stamp({ fill: circ(0, 0, 7), holes: circ(0, 0, 4), dots: circ(0, 0, 1.8) }, { x: ax, y: ay, cloth: INK.deep });
+  const string = svg('path', { fill: 'none', stroke: INK.resist, 'stroke-width': 2, 'stroke-dasharray': '3 4', 'stroke-linecap': 'round', opacity: 0.9 });
+  const kiteG = svg('g');
+  const tilt = svg('g');
+  const body = svg('g', { class: 'flutter' });
+  // tail: a wavy dotted line with four bows
+  let tail = 'M0 30';
+  for (let i = 0; i < 4; i++) tail += ` Q${i % 2 ? 9 : -9} ${38 + i * 16} 0 ${46 + i * 16}`;
+  body.appendChild(svg('path', { d: tail, fill: 'none', stroke: INK.saffron, 'stroke-width': 2, 'stroke-dasharray': '0.1 5', 'stroke-linecap': 'round' }));
+  for (let i = 0; i < 4; i++) body.appendChild(stamp(bow(5.5), { x: 0, y: 46 + i * 16, ink: INK.saffron }));
+  body.appendChild(stamp(kite(20), { ink: INK.saffron, cloth: INK.indigo }));
+  tilt.appendChild(body);
+  kiteG.appendChild(tilt);
+  const meters = text({ x: 26, y: -4, 'font-size': 26, fill: INK.saffron }, '');
+  const share = svg('text', { x: 27, y: 16, 'font-family': 'Atkinson, sans-serif', 'font-size': 14, 'font-weight': 700, fill: INK.resist });
+  kiteG.appendChild(meters);
+  kiteG.appendChild(share);
+  s.appendChild(svg('g', { filter: 'url(#ink2)' }, [reel]));
+  s.appendChild(string);
+  s.appendChild(kiteG);
+
+  const place = (x, y, rot = 0) => {
+    kiteG.setAttribute('transform', `translate(${x} ${y})`);
+    tilt.setAttribute('transform', `rotate(${rot})`);
+    // the string sags toward the ground
+    string.setAttribute('d', `M${ax} ${ay - 4}Q${ax + (x - ax) * 0.7} ${y + (ay - y) * 0.85} ${x} ${y + 4}`);
   };
+  // waiting: the kite lies on the hill, ready
+  const restX = cx + 20;
+  place(restX, GROUND - 8, -70);
 
   return {
     el: s,
     async play(res) {
+      const kx = cx + 44;
       if (!res.valid) {
-        // the wolf stands in the empty pen
-        const wolfAt = svg('g', { transform: `translate(${ox + 200} ${PEN.y + PEN.h / 2})` });
-        wolfAt.appendChild(svg('g', { class: 'wolf-in' }, [stamp(wolf(), { s: 1.3, cloth: INK.deep, edge: 10 })]));
-        s.appendChild(svg('g', { filter: 'url(#ink)' }, [wolfAt]));
-        showTag('Vlk, nie ovca');
-        return wait(700);
+        // no wind: it lifts a little and flops back onto the hill
+        await tween(0, 1, 900, (p) => place(restX, GROUND - 8 - Math.sin(p * Math.PI) * 70, -70 + Math.sin(p * Math.PI) * 60));
+        meters.setAttribute('x', 22);
+        meters.setAttribute('y', -26);
+        meters.textContent = 'bezvetrie';
+        return wait(300);
       }
-      const n = Math.max(1, Math.min(100, Math.round(res.pct)));
-      const ms = Math.min(1600, 300 + n * 24);
-      await tween(0, n, ms, (v) => {
-        for (let i = 0; i < Math.round(v); i++) flock[i].setAttribute('opacity', 1);
+      const to = skyY(res.score);
+      await tween(0, 1, 1800 + res.score * 12, (p) => {
+        const y = GROUND - 8 + (to - GROUND + 8) * p;
+        place(restX + (kx - restX) * Math.min(1, p * 3), y + Math.sin(p * 14) * 5 * (1 - p), -70 * Math.max(0, 1 - p * 4) + Math.sin(p * 18) * 6 * (1 - p));
+        meters.textContent = `${Math.round(((GROUND - 8 - y) / (GROUND - 8 - to || 1)) * res.score * 5)} m`;
       });
-      flock.slice(0, n).forEach((f) => f.setAttribute('opacity', 1));
-      showTag(`${String(res.pct).replace('.', ',')} % stáda`);
+      place(kx, to);
+      meters.textContent = `${res.score * 5} m`;
+      if (res.pct != null) share.textContent = `${fmtPct(res.pct)} hráčov`;
     },
   };
 }
@@ -253,7 +319,7 @@ export function jaskynaScene() {
 
   // darkness with a hole of light around the lantern; a dotted ring marks the edge of the light
   s.appendChild(svg('rect', { width: W, height: 800, fill: '#030616', opacity: 0.62, mask: 'url(#light)' }));
-  const halo = svg('circle', { cx, cy: CAVE_TOP, r: 88, fill: 'none', stroke: INK.resist, 'stroke-width': 2.5, 'stroke-dasharray': '1 9', 'stroke-linecap': 'round', opacity: 0.7 });
+  const halo = svg('circle', { cx, cy: CAVE_TOP, r: 88, fill: 'none', stroke: INK.saffron, 'stroke-width': 2.5, 'stroke-dasharray': '1 9', 'stroke-linecap': 'round', opacity: 0.7 });
   s.appendChild(halo);
 
   // depth gauge
@@ -271,8 +337,8 @@ export function jaskynaScene() {
   // rope + lantern
   const rope = svg('line', { x1: cx, y1: 72, x2: cx, y2: CAVE_TOP, stroke: INK.resist, 'stroke-width': 3, 'stroke-dasharray': '3 5' });
   const lantern = svg('g', { transform: `translate(${cx} ${CAVE_TOP})` });
-  lantern.appendChild(svg('g', { filter: 'url(#ink2)' }, [stamp(sun(19), { cloth: INK.indigo })]));
-  const meters = text({ x: 28, y: 8, 'font-size': 26 }, '0 m');
+  lantern.appendChild(svg('g', { filter: 'url(#ink2)' }, [stamp(sun(19), { ink: INK.saffron, cloth: INK.indigo })]));
+  const meters = text({ x: 28, y: 8, 'font-size': 26, fill: INK.saffron }, '0 m');
   lantern.appendChild(meters);
   s.appendChild(rope);
   s.appendChild(lantern);
@@ -371,15 +437,13 @@ export function vlakScene(target) {
   // train (front of the locomotive is at x=0)
   const start = -240;
   const train = svg('g', { transform: `translate(${start} ${TRACK_Y - 34})` });
-  train.appendChild(stamp(wagon(-226), { cloth: INK.deep }));
-  train.appendChild(stamp(wagon(-158), { cloth: INK.deep }));
-  train.appendChild(stamp(loco(), { cloth: INK.deep }));
+  for (const m of [wagon(-226), wagon(-158), loco()]) train.appendChild(stamp(m, { ink: INK.saffron, cloth: INK.deep }));
   s.appendChild(svg('g', { filter: 'url(#ink2)' }, [train]));
   const drive = (to, ms) => tween(start, to, ms + Math.min(1400, (ox / 400) * 500), (x) => train.setAttribute('transform', `translate(${x} ${TRACK_Y - 34})`));
 
   const gap = svg('g', { opacity: 0 });
-  const gapLine = svg('line', { y1: TRACK_Y + 58, y2: TRACK_Y + 58, stroke: INK.resist, 'stroke-width': 4, 'stroke-dasharray': '2 6', 'stroke-linecap': 'round' });
-  const gapText = text({ y: TRACK_Y + 82, 'text-anchor': 'middle', 'font-size': 21 }, '');
+  const gapLine = svg('line', { y1: TRACK_Y + 58, y2: TRACK_Y + 58, stroke: INK.saffron, 'stroke-width': 4, 'stroke-dasharray': '2 6', 'stroke-linecap': 'round' });
+  const gapText = text({ y: TRACK_Y + 82, 'text-anchor': 'middle', 'font-size': 21, fill: INK.saffron }, '');
   gap.appendChild(gapLine);
   gap.appendChild(gapText);
   s.appendChild(gap);
@@ -448,10 +512,9 @@ export function homeScene(height = 170) {
   print.appendChild(svg('path', { d: rect(0, 320, W, 2.5) + rect(0, 325, W, 2.5), fill: INK.resist }));
   const tx = W / 2 - 40 - side * 0.6;
   for (const m of [loco(), wagon(-158)]) print.appendChild(stamp(m, { x: tx, y: 291, s: 0.62, cloth: INK.deep }));
-  // salaš and a small flock on the hill
+  // the salaš on the hill
   const hx = W / 2 + 80 + side * 0.55;
   print.appendChild(stamp(house(), { x: hx + 74, y: 276, s: 0.5, cloth: INK.deep }));
-  [[0, 0], [26, 5], [-22, 7], [6, 12]].forEach(([dx, dy], i) => print.appendChild(stamp(sheep(), { x: hx + dx, y: 288 + dy, s: 0.4 + (i % 2) * 0.05, cloth: INK.deep, edge: 3 })));
   // a row of tulips and sprigs in front
   for (let x = 14; x < W; x += 34) {
     const k = Math.round(x / 34);
@@ -470,7 +533,10 @@ export function cardArt(mode) {
   g.appendChild(svg('path', { d: circ(75, 65, 58), fill: cloth }));
   g.appendChild(svg('circle', { cx: 75, cy: 65, r: 52, fill: 'none', stroke: INK.resist, 'stroke-width': 3, 'stroke-dasharray': '1 7', 'stroke-linecap': 'round' }));
   if (mode === 'stado') {
-    g.appendChild(stamp(sheep(), { x: 76, y: 60, s: 1.15, cloth }));
+    g.appendChild(svg('path', { d: 'M30 112Q64 104 78 70', fill: 'none', stroke: INK.resist, 'stroke-width': 2.4, 'stroke-dasharray': '3 4', 'stroke-linecap': 'round' }));
+    g.appendChild(svg('path', { d: 'M86 72Q95 80 86 88Q77 96 86 104', fill: 'none', stroke: INK.resist, 'stroke-width': 2.4, 'stroke-dasharray': '0.1 6', 'stroke-linecap': 'round' }));
+    for (const [x, y] of [[90, 80], [82, 96]]) g.appendChild(stamp(bow(6), { x, y, cloth }));
+    g.appendChild(stamp(kite(26), { x: 84, y: 40, rotate: 14, cloth }));
   } else if (mode === 'jaskyna') {
     g.appendChild(svg('line', { x1: 75, y1: 8, x2: 75, y2: 50, stroke: INK.resist, 'stroke-width': 3, 'stroke-dasharray': '3 5' }));
     g.appendChild(stamp(sun(24), { x: 75, y: 74, cloth }));
@@ -483,7 +549,7 @@ export function cardArt(mode) {
 
 // ---------------------------------------------------------------- UI icons
 const ICONS = {
-  stado: () => ({ m: sheep(), vb: '-39 -30 74 58' }),
+  stado: () => ({ m: kite(11), vb: '-12 -12 24 30' }),
   jaskyna: () => ({ m: sun(20), vb: '-21 -21 42 42' }),
   vlak: () => ({ m: loco(), vb: '-89 -44 92 92' }),
   echo: () => ({ m: echo(20), vb: '-20 -20 40 40' }),
@@ -529,20 +595,12 @@ export function tileArt(mode, res) {
   const g = svg('g');
   s.appendChild(g);
   if (mode === 'stado') {
-    if (!res.valid) g.appendChild(stamp(wolf(), { x: 50, y: 56, s: 0.6, cloth: bg }));
-    else {
-      // the pen in miniature: a hundred dots, the ones who agreed with you filled
-      const n = Math.max(1, Math.round(res.pct ?? res.score));
-      let on = '';
-      let off = '';
-      for (let i = 0; i < 100; i++) {
-        const d = circ(14 + (i % 10) * 8, 30 + Math.floor(i / 10) * 6.6, 2.4);
-        if (i < n) on += d;
-        else off += d;
-      }
-      g.appendChild(svg('path', { d: off, fill: INK.resist, opacity: 0.22 }));
-      g.appendChild(svg('path', { d: on, fill: INK.resist }));
-    }
+    // the kite at its height over a strip of roofs
+    g.appendChild(svg('path', { d: rect(0, 92, 100, 8) + 'M8 92L16 85L24 92ZM70 92L78 84L86 92Z', fill: INK.indigo }));
+    const ky = res.valid ? 76 - (res.score / 100) * 44 : 84;
+    const kx = res.valid ? 62 : 56;
+    g.appendChild(svg('path', { d: `M20 96Q${kx - 10} ${ky + 34} ${kx} ${ky + 6}`, fill: 'none', stroke: INK.resist, 'stroke-width': 1.8, 'stroke-dasharray': '2.5 3', opacity: 0.85 }));
+    g.appendChild(stamp(kite(12), { x: kx, y: ky, rotate: res.valid ? 0 : -70, ink: INK.saffron, cloth: bg }));
   } else if (mode === 'jaskyna') {
     g.appendChild(svg('path', { d: teeth(100, 12, 0), fill: bg === INK.wash ? INK.indigo : INK.wash }));
     if (!res.valid) {
@@ -562,7 +620,7 @@ export function tileArt(mode, res) {
     } else g.appendChild(svg('path', { d: 'M-10 -7L-7 -10L0 -3L7 -10L10 -7L3 0L10 7L7 10L0 3L-7 10L-10 7L-3 0Z', fill: INK.resist, transform: 'translate(38 58) scale(1.3)' }));
   }
   // score stamped in the corner
-  s.appendChild(svg('rect', { x: 0, y: 0, width: 38, height: 24, fill: INK.resist }));
+  s.appendChild(svg('rect', { x: 0, y: 0, width: 38, height: 24, fill: INK.saffron }));
   s.appendChild(text({ x: 19, y: 18, 'text-anchor': 'middle', 'font-size': 16, fill: INK.indigo }, String(res.score)));
   return s;
 }

@@ -5,7 +5,7 @@ import { clamp, normalize, levenshtein, typoBudget } from './util.js';
 export const PRIOR_WEIGHT = 25;
 
 export const MODES = {
-  stado: { name: 'Stádo', seconds: 20 },
+  stado: { name: 'Šarkan', seconds: 20 },
   jaskyna: { name: 'Jaskyňa', seconds: 25 },
   vlak: { name: 'Vlak', seconds: 25 },
 };
@@ -31,7 +31,7 @@ export function topShare(shareMap) {
   return top || 1;
 }
 
-/** Stádo: the closer to the most common answer, the better. */
+/** Šarkan (mode key stado): the closer to the most common answer, the higher the kite. */
 export function herdScore(share, top) {
   return clamp(Math.round((100 * share) / top), 1, 100);
 }
@@ -52,12 +52,14 @@ export function vlakScore(year, target, tau) {
   return clamp(Math.round(100 * Math.exp(-d / Math.max(0.5, tau))), 0, 100);
 }
 
+/** Šarkan tiers are the bands of sky in the scene, 100 m each. */
 export function herdTier(score, valid = true) {
-  if (!valid) return { key: 'vlk', label: 'Vlk', note: 'Toto stádo nepozná.' };
-  if (score >= 90) return { key: 'srdce', label: 'Srdce stáda', note: 'Myslíš ako celé Slovensko.' };
-  if (score >= 60) return { key: 'stado', label: 'V stáde', note: 'Bezpečne medzi svojimi.' };
-  if (score >= 30) return { key: 'okraj', label: 'Na okraji', note: 'Stádo ťa ešte vidí.' };
-  return { key: 'zatulana', label: 'Zatúlaná ovečka', note: 'Bača ťa hľadá.' };
+  if (!valid) return { key: 'bezvetrie', label: 'Bezvetrie', note: 'Šarkan sa ani nepohol.' };
+  if (score >= 80) return { key: 'oblaky', label: 'V oblakoch', note: 'Myslíš ako celé Slovensko.' };
+  if (score >= 60) return { key: 'hreben', label: 'Nad hrebeňom', note: 'Fúka ti dobrý vietor.' };
+  if (score >= 40) return { key: 'les', label: 'Nad lesom', note: 'Pekne sa drží.' };
+  if (score >= 20) return { key: 'zvonica', label: 'Nad zvonicou', note: 'Chytil sa, ale len tak-tak.' };
+  return { key: 'strechy', label: 'Nad strechami', note: 'Takto napísal málokto.' };
 }
 
 export function caveTier(score, valid = true, tricky = false) {

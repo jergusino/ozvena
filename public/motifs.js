@@ -3,7 +3,7 @@
 // a fill path (resist) plus optional hole paths (show the cloth through).
 // Paths are plain strings, so the same stamp draws in SVG and on a canvas (Path2D).
 
-import { GI } from './icons-gi.js';
+import { PATHS } from './icon-paths.js';
 
 export const INK = {
   indigo: '#1d2b5e',
@@ -12,6 +12,9 @@ export const INK = {
   abyss: '#060a1f',
   wash: '#34468a',
   dusk: '#283a78',
+  saffron: '#f2b33d',
+  linen: '#ddd5c2',
+  mist: '#c5cbe0',
   resist: '#f1ecdf',
 };
 
@@ -136,18 +139,45 @@ export function echo(r = 20) {
   return { fill, holes: '' };
 }
 
-// ---------------------------------------------------------------- animals and the train
-// Silhouettes from game-icons.net (CC BY 3.0, see icons-gi.js), placed in the same
-// local coordinates the scenes use. t = translate + scale applied to the 512 box.
-const gi = (d, s, x, y) => ({ fill: d, holes: '', t: { s, x, y } });
-/** Sheep facing right, about 70 wide, centred on x=0, hooves at y=+24. */
-export const sheep = () => gi(GI.sheep, 0.1468, -38.1, -42.1);
-/** Wolf head, about 96 wide, centred on 0,0. */
-export const wolf = () => gi(GI.wolf, 0.2, -51.3, -52);
+// ---------------------------------------------------------------- kite
+/**
+ * Folk kite (šarkan): a diamond with its spars cut into the cloth, a ring and
+ * dot where they cross and a ring-and-dot in each quarter. The spars cross at
+ * 0,0; the nose is r above, the tail end 1.5 r below.
+ */
+export function kite(r = 20) {
+  const fill = poly([[0, -r], [r * 0.82, 0], [0, r * 1.5], [-r * 0.82, 0]]);
+  let holes = rect(-r * 0.05, -r * 0.84, r * 0.1, r * 2.18) + rect(-r * 0.68, -r * 0.05, r * 1.36, r * 0.1) + circ(0, 0, r * 0.26);
+  let dots = circ(0, 0, r * 0.12);
+  for (const [x, y] of [[-0.3, -0.32], [0.3, -0.32], [-0.26, 0.5], [0.26, 0.5]]) {
+    holes += circ(x * r, y * r, r * 0.1);
+    dots += circ(x * r, y * r, r * 0.04);
+  }
+  return { fill, holes, dots };
+}
+/** A bow tied on the kite's tail, centred on 0,0. */
+export function bow(k = 5) {
+  return { fill: poly([[-k, -k * 0.65], [0, 0], [-k, k * 0.65]]) + poly([[k, -k * 0.65], [0, 0], [k, k * 0.65]]) + circ(0, 0, k * 0.22), holes: '' };
+}
+
+// ---------------------------------------------------------------- the train
+// Silhouettes from game-icons.net (see icon-paths.js), placed in the local
+// coordinates the scenes use. t = translate + scale applied to the source box.
+const icon = (d, s, x, y) => ({ fill: d, holes: '', t: { s, x, y } });
 /** Steam locomotive facing right: front at x=0, rails at y=45. */
-export const loco = () => gi(GI.loco, 0.1754, -86.8, -42);
+export const loco = () => icon(PATHS.loco, 0.1754, -86.8, -42);
 /** Wagon from x to x+62, rails at y=45. */
-export const wagon = (x = 0) => gi(GI.wagon, 0.134, x - 3.35, -20.3);
+export const wagon = (x = 0) => icon(PATHS.wagon, 0.134, x - 3.35, -20.3);
+
+/** Village bell tower (zvonica): ground at y=40 like the cottage, about 130 tall. */
+export function tower() {
+  const fill = rect(-13, -40, 26, 80) + poly([[-18, -38], [0, -82], [18, -38]]) + rect(-1.4, -98, 2.8, 18) + rect(-6, -92, 12, 2.8) + rect(-17, 37, 34, 4);
+  let holes = rect(-6.5, -28, 13, 12) + circ(0, -28, 6.5) + rect(-5, 24, 10, 16);
+  for (const y of [-2, 4, 10]) holes += rect(-13, y, 26, 1.4);
+  holes += along(-15, -40, 0, -76, 5, 1.1) + along(0, -76, 15, -40, 5, 1.1);
+  const dots = circ(0, -23, 3.4) + rect(-0.8, -30, 1.6, 6);
+  return { fill, holes, dots };
+}
 
 /** Folk log cottage (salaš / station). Door centred on x=0, ground at y=40. */
 export function house() {
@@ -251,7 +281,6 @@ const at = (m, x, y, s, cloth, ink = INK.resist, op = 1) =>
 /** Repeating backgrounds, generated from the same stamps and set as CSS variables. */
 export function installPatterns(root = document.documentElement) {
   const fl = flower(20);
-  const sh = sheep();
   const set = (k, v) => root.style.setProperty(k, v);
   // polka dots (hrášok) in two sizes, offset grid
   set('--pat-dots', enc(tile(28, 28, `<circle cx='7' cy='7' r='2.6' fill='${INK.resist}'/><circle cx='21' cy='21' r='2.6' fill='${INK.resist}'/>`)));
@@ -261,8 +290,9 @@ export function installPatterns(root = document.documentElement) {
     '--pat-flowers',
     enc(tile(84, 84, at(fl, 21, 21, 0.75, INK.indigo) + at(fl, 63, 63, 0.75, INK.indigo) + `<circle cx='63' cy='21' r='3' fill='${INK.resist}'/><circle cx='21' cy='63' r='3' fill='${INK.resist}'/>`)),
   );
-  // sheep repeat for the Stádo swatch
-  set('--pat-sheep', enc(tile(96, 76, at(sh, 30, 24, 0.55, INK.indigo) + at(sh, 78, 62, 0.55, INK.indigo) + `<circle cx='78' cy='18' r='2.4' fill='${INK.resist}'/><circle cx='26' cy='60' r='2.4' fill='${INK.resist}'/>`)));
+  // little kites with dots for the Šarkan swatch
+  const kt = kite(10);
+  set('--pat-kite', enc(tile(72, 72, at(kt, 18, 20, 1, INK.indigo) + at(kt, 54, 56, 1, INK.indigo) + `<circle cx='54' cy='16' r='2.4' fill='${INK.resist}'/><circle cx='18' cy='52' r='2.4' fill='${INK.resist}'/>`)));
   // teeth + dots for the Jaskyňa swatch
   set('--pat-cave', enc(tile(40, 48, p(teeth(40, 20, 0), INK.resist) + `<circle cx='10' cy='32' r='2.4' fill='${INK.resist}'/><circle cx='30' cy='40' r='1.6' fill='${INK.resist}'/>`)));
   // rails and sleepers for the Vlak swatch

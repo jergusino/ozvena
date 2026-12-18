@@ -7,10 +7,10 @@ installPatterns();
 
 const MODES = {
   stado: {
-    name: 'Stádo',
-    emoji: '🐑',
+    name: 'Šarkan',
+    emoji: '🪁',
     short: 'Napíš to, čo napíšu všetci.',
-    rule: 'Napíš odpoveď, ktorú napíše čo najviac ľudí. Čím bližšie k stádu, tým viac bodov.',
+    rule: 'Napíš odpoveď, ktorú napíše čo najviac ľudí. Čím viac ľudí napíše to isté, tým viac vetra a tým vyššie vyletí tvoj šarkan.',
   },
   jaskyna: {
     name: 'Jaskyňa',
@@ -201,7 +201,7 @@ async function loadToday() {
 function ensurePlayer() {
   if (me) return Promise.resolve(me);
   return new Promise((resolve, reject) => {
-    const input = h('input', { class: 'input', maxlength: 20, placeholder: 'napr. Bystrá ovečka', autocomplete: 'off', 'aria-label': 'Prezývka' });
+    const input = h('input', { class: 'input', maxlength: 20, placeholder: 'napr. Bystrý orol', autocomplete: 'off', 'aria-label': 'Prezývka' });
     const err = h('p', { class: 'small err', role: 'alert' });
     const go = h('button', { class: 'btn ink block', type: 'submit' }, 'Hrať');
     let done = false;
@@ -250,7 +250,7 @@ function shareText(t) {
     if (!done.length) continue;
     const sum = done.reduce((s, q) => s + (q.result?.score || 0), 0);
     let marks = '';
-    if (m === 'stado') marks = qs.map((q) => (q.state !== 'done' ? '▫️' : q.result.score >= 80 ? '🟩' : q.result.score >= 40 ? '🟨' : q.result.score > 0 ? '🟧' : '🐺')).join('');
+    if (m === 'stado') marks = qs.map((q) => (q.state !== 'done' ? '▫️' : q.result.score >= 80 ? '🟩' : q.result.score >= 40 ? '🟨' : q.result.score > 0 ? '🟧' : '💨')).join('');
     if (m === 'jaskyna') {
       const deepest = Math.max(...done.map((q) => q.result.meters || 0));
       marks = `${done.some((q) => q.result.foundTreasure) ? '💎 ' : ''}${deepest} m`;
@@ -625,7 +625,7 @@ async function renderPlay(mode) {
         { class: 'echo' },
         [0, 1, 2, 3].map(() => h('span', { class: 'word' }, text || '…')),
       ),
-      h('p', { class: 'center', style: 'margin:0' }, mode === 'stado' ? 'Počúvam, čo kričí stádo…' : mode === 'jaskyna' ? 'Počúvam ozvenu z hĺbky…' : 'Hľadám v cestovnom poriadku…'),
+      h('p', { class: 'center', style: 'margin:0' }, mode === 'stado' ? 'Zisťujem, odkiaľ fúka vietor…' : mode === 'jaskyna' ? 'Počúvam ozvenu z hĺbky…' : 'Hľadám v cestovnom poriadku…'),
     );
   }
 
@@ -636,17 +636,16 @@ async function renderPlay(mode) {
     const last = idx === qs.length - 1;
     const extra = [];
     if (mode === 'stado' && res.top?.length) {
-      const max = res.top[0].pct || 1;
-      extra.push(h('p', { class: 'kicker', style: 'margin:0' }, 'Čo kričí stádo'));
+      // what the others wrote, your answer marked in saffron
+      const pc = (n) => `${String(n).replace('.', ',')} %`;
+      const top = res.top.slice(0, 3);
+      const mine = res.valid && top.some((a) => a.canonical === res.canonical);
       extra.push(
         h(
-          'ul',
-          { class: 'toplist' },
-          res.top.slice(0, 3).map((a) => {
-            const bar = h('i', { class: 'bar' });
-            bar.style.width = `${Math.round((a.pct / max) * 100)}%`;
-            return h('li', { class: a.canonical === res.canonical ? 'me' : '' }, bar, h('span', {}, a.canonical), h('span', {}, `${String(a.pct).replace('.', ',')} %`));
-          }),
+          'ol',
+          { class: 'toplist', 'aria-label': 'Najčastejšie odpovede' },
+          top.map((a) => h('li', { class: res.valid && a.canonical === res.canonical ? 'me' : '' }, h('span', {}, a.canonical), h('i', {}), h('b', {}, pc(a.pct)))),
+          res.valid && !mine ? h('li', { class: 'me' }, h('span', {}, `Ty: ${res.canonical}`), h('i', {}), h('b', {}, pc(res.pct))) : null,
         ),
       );
     }
@@ -1171,15 +1170,15 @@ function textPage(title, blocks) {
 
 function renderHow() {
   textPage('Ako hrať', [
-    ['Prečo modrotlač', 'Ozvena je potlačená ako modrotlač, slovenská ľudová látka zapísaná v UNESCO. Biele vzory na indigu. Čím hlbšie ideš v Jaskyni, tým tmavšie indigo.'],
-    ['Každý deň 3 hry', 'Stádo, Jaskyňa a Vlak. V každej 3 otázky. Všetci majú rovnaké otázky. O polnoci (slovenský čas) prídu nové.'],
-    ['Stádo', MODES.stado.rule, 'V košiari stojí sto oviec, každá za jedného zo sto hráčov. Rozsvietia sa tie, ktoré napísali to isté čo ty. Body = ako blízko si k najčastejšej odpovedi (0–100). Kým hrá málo ľudí, popularitu odhaduje AI, potom rozhodujú hráči.'],
+    ['Prečo modrotlač', 'Ozvena je potlačená ako modrotlač, slovenská ľudová látka zapísaná v UNESCO. Biele vzory na indigu. Čím hlbšie ideš v Jaskyni, tým tmavšie indigo. Čím vyššie letí šarkan, tým svetlejšie nebo.'],
+    ['Každý deň 3 hry', 'Šarkan, Jaskyňa a Vlak. V každej 3 otázky. Všetci majú rovnaké otázky. O polnoci (slovenský čas) prídu nové.'],
+    ['Šarkan', MODES.stado.rule, 'Po odpovedi uvidíš, ako vysoko vyletel tvoj šarkan, a tri najčastejšie odpovede. Body = ako blízko si k najčastejšej odpovedi (0–100), 100 bodov = 500 m, až v oblakoch. Kým hrá málo ľudí, popularitu odhaduje AI, potom rozhodujú hráči.'],
     ['Jaskyňa', MODES.jaskyna.rule, 'Bežná odpoveď = 10 bodov. Čím vzácnejšia, tým viac, až po 99. Každá otázka má jeden skrytý poklad za 100. Odpovede typu „technicky áno" (paradajka ako ovocie) dostanú len 15.'],
     ['Vlak', MODES.vlak.rule, 'Presne načas = 100 bodov. Každý rok meškania body ubúdajú.'],
     ['Kto rozhoduje?', 'Odpovede hodnotí AI (otvorené modely). Toleruje preklepy, diakritiku, pády aj češtinu. Ak ti odmietne skutočnú vec, ťukni na „Nesúhlasím" a rozhodne porota dvoch ďalších AI (3 odvolania denne).'],
     ['Fair play', 'Na odpoveď máš 20–25 sekúnd, takže googliť sa veľmi nedá. Ak počas otázky odídeš z hry, v rebríčku máš oko.'],
     ['Partie a séria', 'Založ si partiu a pošli kamošom odkaz. Rebríček je denný aj týždenný. Séria (plamienok) = koľko dní v rade hráš.'],
-    ['Ikony', 'Ovca, vlk, lokomotíva a vagón sú z game-icons.net (autori Lorc, Delapouite a ďalší), licencia CC BY 3.0.'],
+    ['Ikony', 'Lokomotíva a vagón: game-icons.net (autori Lorc, Delapouite a ďalší), licencia CC BY 3.0.'],
   ]);
 }
 

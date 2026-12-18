@@ -6,7 +6,7 @@ A daily Slovak word game. Three short games every day, the same questions for ev
 
 | Mode | Goal | What the animation shows |
 | --- | --- | --- |
-| 🐑 **Stádo** (herd) | Write the answer most people will write. | Your sheep runs to the flock. The closer it gets, the more common your answer. A wrong answer brings the wolf. |
+| 🪁 **Šarkan** (kite) | Write the answer most people will write. | Your kite climbs over the village. The more players wrote the same, the more wind and the higher it flies, up to 500 m. A wrong answer means no wind. |
 | 🦇 **Jaskyňa** (cave) | Write a correct answer almost nobody thinks of. | Your lantern goes down the cave. Deeper = rarer, up to 500 m. Each question hides one treasure worth 100. |
 | 🚂 **Vlak** (train) | Name a thing from a year as close as possible to the target year. | Your train stops on a timeline. The gap to the station is your delay in years. |
 
@@ -27,11 +27,11 @@ All models are open-weight and run on the Cloudflare free tier. No paid API keys
 | # | Problem | Fix |
 | - | --- | --- |
 | 1 | Small market (5M Slovaks) | Works with very few players, because the AI guesses popularity until real data exists. Accepts Czech answers, so the Czech market is open too. |
-| 2 | Ponor was first | Different game: 3 modes, two of which (Stádo, Vlak) Ponor doesn't have. Groups take one tap to join through an invite link. |
+| 2 | Ponor was first | Different game: 3 modes, two of which (Šarkan, Vlak) Ponor doesn't have. Groups take one tap to join through an invite link. |
 | 3 | Feels like a copy | Own modes, own Slovak theme (salaš, caves, trains, Čičmany ornaments), own animations. |
 | 4 | Slovak grammar breaks checking | Local matching without diacritics plus an AI judge that understands cases, typos and Czech. Rejected answers can be appealed to a panel of two other models ("Nesúhlasím"). |
 | 5 | Content grind | The AI writes every day's set. Code validates it. The backup bank covers failures. |
-| 6 | One known best answer | Stádo and Jaskyňa are scored against other players, not fixed facts. Vlak uses a new target year every day, chosen from the middle of the answer spread, so there is no single "best" answer. |
+| 6 | One known best answer | Šarkan and Jaskyňa are scored against other players, not fixed facts. Vlak uses a new target year every day, chosen from the middle of the answer spread, so there is no single "best" answer. |
 | 7 | Googling | 20–25 s timer enforced on the server. The question text is only sent when your timer starts. Leaving the tab is shown as 👀 on the leaderboard. |
 | 8 | Too many rules | One way to play everywhere: type one answer. Each mode has a one-line rule. |
 | 9 | Too long | 3 × 3 questions, about 3 minutes. The weekly leaderboard sums days, so a skipped day doesn't knock you out. |
@@ -48,11 +48,11 @@ All models are open-weight and run on the Cloudflare free tier. No paid API keys
 
 ## Look
 
-Ozvena is printed like **modrotlač**, the Slovak indigo blueprint cloth on the UNESCO heritage list. Two inks only: white resist on indigo, in a few shades of dye. Folk ornaments (rosette, sun-lantern, tulip, sprig, cottage) are stamps from `public/motifs.js`, slightly chewed by an ink filter; mountains are shaded with dotted contour lines, meadows are printed in border rows. Cards are pinked or hand-pressed, outlines are stitches, motion is stepped like a print run.
+Ozvena is printed like **modrotlač**, the Slovak indigo blueprint cloth on the UNESCO heritage list. White resist on indigo, in a few shades of dye, carries everything. One extra ink, **saffron**, does three jobs only: it marks *you* (your kite, your lantern, your train, your row), *now* (the active tab, the timer running out) and *the next thing to press*. Linen and mist are quiet neutrals for zebra rows and secondary text. Folk ornaments (kite, rosette, sun-lantern, tulip, sprig, cottage, bell tower) are stamps from `public/motifs.js`, slightly chewed by an ink filter; mountains are shaded with dotted contour lines, meadows are printed in border rows. Cards are pinked or hand-pressed, outlines are stitches, motion is stepped like a print run.
 
 Each game shows one idea, nothing more:
 
-- **Stádo:** a pen of a hundred sheep, one per hundred players. The ones who gave your answer light up; a wrong answer puts a wolf in the pen.
+- **Šarkan:** the cave turned upside down. A kite flies over the village and every band of sky is one dip lighter, edged with printed clouds. The more players wrote what you wrote, the higher it climbs. The three most common answers are listed under it.
 - **Jaskyňa:** the cave is a dye vat. Every chamber is one more dip, so rarer answers sink your lantern into darker indigo.
 - **Vlak:** your train stops on a timeline; the gap to the station is your delay in years.
 
@@ -68,7 +68,9 @@ Sharing makes a 1080×1350 picture (`public/share-card.js`): your day as a print
 
 ### Credits
 
-The sheep, wolf, steam locomotive and wagon silhouettes are from [game-icons.net](https://game-icons.net) by Lorc, Delapouite and other authors, licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (`public/icons-gi.js`).
+Train silhouettes (`public/icon-paths.js`):
+
+- Steam locomotive and coal wagon: [game-icons.net](https://game-icons.net) by Lorc, Delapouite and other authors, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
 ## Stack
 
