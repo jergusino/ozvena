@@ -43,15 +43,22 @@ All models are open-weight and run on the Cloudflare free tier. No paid API keys
 - The nickname is the only public thing. Players can delete all their data from the profile page.
 - Typed answers are wiped after 30 days; only counts remain.
 - Spam limits use a salted hash that changes every day and is deleted after 2 days. IP addresses are never stored.
-- No cookies, no analytics, no ads. Fonts come from Bunny Fonts (GDPR-friendly, no IP logging).
-- Strict Content-Security-Policy, same-origin API, input length limits, and AI prompts that treat player text as data only.
+- No cookies, no analytics, no ads, no third-party requests. Fonts are self-hosted (SIL Open Font License, see `public/fonts/LICENSE.txt`).
+- Strict Content-Security-Policy, an API that only accepts the game's own origins (CORS allowlist), input length limits, and AI prompts that treat player text as data only.
+
+## Look
+
+Ozvena is printed like **modrotlač**, the Slovak indigo blueprint cloth on the UNESCO heritage list. Two inks only: white resist on indigo. Every picture is a stamp from `public/motifs.js` (flower, sheep, wolf, sun-lantern, locomotive, house), slightly chewed by an ink filter. Cards are pinked or hand-pressed, outlines are stitches, motion is stepped like a print run. The Jaskyňa cave is a dye vat: every chamber is one more dip, so rarer answers sink into darker indigo.
+
+Sharing makes a 1080×1350 picture (`public/share-card.js`): your day as a printed swatch, drawn from your scores, ready for Instagram stories.
 
 ## Stack
 
-- **Cloudflare Workers** – API and static files (`src/`, `public/`)
+- **GitHub Pages** – the game page (`public/`), published by `.github/workflows/pages.yml` on every push
+- **Cloudflare Workers** – the API at `ozvena-api.jergusino.com` (`src/`), deployed by `.github/workflows/api.yml`
 - **Cloudflare D1** – SQLite database (`schema.sql`)
 - **Cloudflare Workers AI** – `@cf/openai/gpt-oss-120b` and `@cf/openai/gpt-oss-20b` (Apache 2.0)
-- Plain HTML, CSS and JavaScript. No framework, no build step.
+- Plain HTML, CSS and JavaScript. No framework, no build step. Fonts: Young Serif and Atkinson Hyperlegible Next (OFL).
 
 All of this fits in the Cloudflare free plan. The daily AI budget (`AI_DAILY_BUDGET`, default 9 000 of the free 10 000 neurons) is checked before every call. When it runs low, the judge switches to the smaller model, and only already-known answers count.
 
@@ -59,7 +66,7 @@ All of this fits in the Cloudflare free plan. The daily AI budget (`AI_DAILY_BUD
 
 ```bash
 npm install
-npm run dev        # local D1 + offline AI mock, http://localhost:8787
+npm run dev        # local D1 + offline AI mock, http://localhost:8787 (the worker also serves the page)
 npm test           # unit tests
 ```
 
@@ -76,6 +83,12 @@ npm run deploy
 curl -X POST "https://<your-worker>.workers.dev/api/admin/generate?day=$(date +%F)" -H "x-admin-token: <ADMIN_TOKEN>"
 ```
 
+### From GitHub
+
+- **Page:** Settings → Pages → Source: *GitHub Actions*, custom domain `ozvena.jergusino.com` (DNS: `CNAME ozvena → <user>.github.io`, not proxied).
+- **API:** add repository secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts, D1, Workers AI edit) and `CLOUDFLARE_ACCOUNT_ID`. Tests run on every push and pull request; the API deploys from `main` after they pass.
+- If you host the page somewhere else, set `ALLOWED_ORIGINS` in `wrangler.jsonc` and `API_BASE` in `public/app.js`.
+
 ## Project layout
 
 ```
@@ -84,7 +97,8 @@ src/content.js   daily question generation + validation
 src/ai.js        Workers AI calls: generator, judge, moderation, budget
 src/scoring.js   scoring for all modes (unit-tested)
 src/fallback.js  hand-checked backup questions
-public/          the game (index.html, app.js, scenes.js, styles.css)
+public/          the game: app.js, scenes.js (animated scenes), motifs.js (modrotlač stamps),
+                 share-card.js (share picture), styles.css, fonts/
 schema.sql       database
 test/            unit tests
 ```

@@ -1,5 +1,9 @@
 // Ozvena front end. Plain ES modules, no build step.
-import { stadoScene, jaskynaScene, vlakScene, cardArt } from './scenes.js';
+import { stadoScene, jaskynaScene, vlakScene, cardArt, icon } from './scenes.js';
+import { installPatterns } from './motifs.js';
+import { shareImage } from './share-card.js';
+
+installPatterns();
 
 const MODES = {
   stado: {
@@ -84,13 +88,16 @@ const store = {
   },
 };
 
+// On GitHub Pages the page and the API live on different hosts.
+const API_BASE = location.hostname === 'ozvena.jergusino.com' || location.hostname.endsWith('.github.io') ? 'https://ozvena-api.jergusino.com' : '';
+
 async function api(path, { method = 'GET', body } = {}) {
   const headers = {};
   if (store.secret) headers.authorization = 'Bearer ' + store.secret;
   if (body) headers['content-type'] = 'application/json';
   let res;
   try {
-    res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    res = await fetch(API_BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   } catch {
     throw new Error('Si offline? Skús znova.');
   }
@@ -108,21 +115,27 @@ const plural = (n, one, few, many) => (n === 1 ? one : n >= 2 && n <= 4 ? few : 
 const years = (n) => `${n} ${plural(n, 'rok', 'roky', 'rokov')}`;
 
 function logo() {
-  const mark = h('span');
-  mark.innerHTML =
-    '<svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="9" fill="#f4b62a"/><circle class="r1" cx="32" cy="32" r="20" fill="none" stroke="#f6efe1" stroke-width="3"/><circle class="r2" cx="32" cy="32" r="20" fill="none" stroke="#f6efe1" stroke-width="3"/></svg>';
-  return h('a', { href: '#/', class: 'logo', 'aria-label': 'Ozvena, domov' }, mark.firstChild, h('span', { class: 'logo-word' }, 'ozvena', h('i', {}, 'vena'), h('i', {}, 'na')));
+  return h('a', { href: '#/', class: 'logo', 'aria-label': 'Ozvena, domov' }, icon('echo'), h('span', { class: 'logo-word' }, 'ozvena', h('i', {}, 'vena'), h('i', {}, 'na')));
+}
+
+const back = () => h('a', { class: 'chip', href: '#/' }, 'Domov');
+const closeBtn = () => h('button', { class: 'close', 'aria-label': 'Zavrieť', onclick: () => go('#/') }, icon('close'));
+function pipEmpty() {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  el.setAttribute('viewBox', '0 0 22 22');
+  el.innerHTML = '<circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="2 3"/>';
+  return el;
 }
 
 function modal(content, { onClose, closable = true } = {}) {
-  const back = h('div', { class: 'modal-back', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'modal' }, content));
+  const wrap = h('div', { class: 'modal-back', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'modal on-paper' }, content));
   const close = () => {
-    back.remove();
+    wrap.remove();
     onClose?.();
   };
-  if (closable) back.addEventListener('click', (e) => e.target === back && close());
-  document.body.appendChild(back);
-  back.querySelector('input,button')?.focus();
+  if (closable) wrap.addEventListener('click', (e) => e.target === wrap && close());
+  document.body.appendChild(wrap);
+  wrap.querySelector('input,button')?.focus();
   return close;
 }
 
@@ -151,8 +164,8 @@ function ensurePlayer() {
   if (me) return Promise.resolve(me);
   return new Promise((resolve, reject) => {
     const input = h('input', { class: 'input', maxlength: 20, placeholder: 'napr. Bystrá ovečka', autocomplete: 'off', 'aria-label': 'Prezývka' });
-    const err = h('p', { class: 'small', style: 'color:#ff9b8f;min-height:1.2em;margin:4px 0 0' });
-    const go = h('button', { class: 'btn block', type: 'submit' }, 'Hrať');
+    const err = h('p', { class: 'small err', role: 'alert' });
+    const go = h('button', { class: 'btn ink block', type: 'submit' }, 'Hrať');
     let done = false;
     const form = h(
       'form',
@@ -180,7 +193,7 @@ function ensurePlayer() {
       h('p', { class: 'muted' }, 'Tri hry denne. Každý deň nové otázky pre všetkých rovnaké. Vyber si prezývku pre rebríček, alebo nechaj prázdne a dáme ti náhodnú.'),
       h('div', { class: 'field' }, h('label', {}, 'Prezývka'), input, err),
       go,
-      h('p', { class: 'small muted', style: 'margin:14px 0 0' }, 'Žiadny e-mail, žiadna registrácia. Tvoj účet je len náhodný kód v tomto prehliadači. ', h('a', { href: '#/sukromie' }, 'Súkromie')),
+      h('p', { class: 'small muted', style: 'margin:16px 0 0' }, 'Žiadny e-mail, žiadna registrácia. Tvoj účet je len náhodný kód v tomto prehliadači. ', h('a', { href: '#/sukromie' }, 'Súkromie')),
     );
     const close = modal(form, {
       onClose: () => {
@@ -192,7 +205,7 @@ function ensurePlayer() {
 
 // ---------------------------------------------------------------- share
 function shareText(t) {
-  const lines = [`Ozvena #${t.num} 🗣️`];
+  const lines = [`Ozvena č. ${t.num}`];
   for (const m of ORDER) {
     const qs = t.modes[m].questions;
     const done = qs.filter((q) => q.state === 'done');
@@ -212,7 +225,7 @@ function shareText(t) {
   return lines.join('\n');
 }
 
-async function share(t) {
+async function shareTextOnly(t) {
   const text = shareText(t);
   try {
     if (navigator.share && matchMedia('(pointer: coarse)').matches) {
@@ -221,9 +234,47 @@ async function share(t) {
     }
     await navigator.clipboard.writeText(text);
     toast('Skopírované. Pošli to partii!');
-  } catch {
-    toast('Nepodarilo sa zdieľať.');
+  } catch (e) {
+    if (e?.name !== 'AbortError') toast('Nepodarilo sa zdieľať.');
   }
+}
+
+/** Share sheet: the printed swatch of today's game (for stories) plus the text version (for chats). */
+async function share(t) {
+  const img = h('img', { class: 'share-preview', alt: 'Tvoj dnešný vzor' });
+  const acts = h('div', { style: 'display:grid;gap:8px' }, h('p', { class: 'muted' }, 'Tlačím tvoj vzor…'));
+  const close = modal(h('div', {}, h('span', { class: 'kicker' }, `Hra č. ${t.num}`), h('h2', {}, 'Tvoj dnešný vzor'), img, acts));
+  let blob;
+  try {
+    blob = await shareImage(t, { nick: me?.nick, streak: me?.streak, host: location.host });
+  } catch {
+    acts.replaceChildren(h('button', { class: 'btn ink block', onclick: () => shareTextOnly(t) }, 'Zdieľať ako text'));
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  img.src = url;
+  const file = new File([blob], `ozvena-${t.day}.png`, { type: 'image/png' });
+  const canFiles = navigator.canShare?.({ files: [file] });
+  acts.replaceChildren(
+    canFiles
+      ? h(
+          'button',
+          {
+            class: 'btn ink block',
+            onclick: async () => {
+              try {
+                await navigator.share({ files: [file], text: shareText(t) });
+              } catch (e) {
+                if (e?.name !== 'AbortError') toast('Nepodarilo sa zdieľať.');
+              }
+            },
+          },
+          'Zdieľať obrázok',
+        )
+      : h('a', { class: 'btn ink block', href: url, download: `ozvena-${t.day}.png` }, 'Stiahnuť obrázok'),
+    h('button', { class: 'btn ghost block', onclick: () => shareTextOnly(t) }, 'Kopírovať ako text'),
+    h('button', { class: 'linkbtn', onclick: () => close() }, 'Zavrieť'),
+  );
 }
 
 // ---------------------------------------------------------------- home
@@ -242,14 +293,16 @@ async function renderHome() {
     const qs = t.modes[m].questions;
     const done = qs.filter((q) => q.state === 'done');
     const pts = done.reduce((s, q) => s + (q.result?.score || 0), 0);
-    const status =
-      done.length === qs.length
-        ? h('span', { class: 'status' }, `Hotovo · ${pts} b`)
-        : h('span', { class: 'status' }, h('span', { class: 'dots' }, qs.map((q) => h('i', { class: q.state === 'done' ? 'on' : '' }))), done.length ? `${pts} b` : 'Hrať');
+    const status = h(
+      'span',
+      { class: 'status' },
+      h('span', { class: 'pips' }, qs.map((q) => h('i', { class: q.state === 'done' ? 'on' : '' }))),
+      done.length === qs.length ? `Hotovo · ${pts} b` : done.length ? `${pts} b` : 'Hrať',
+    );
     return h(
       'button',
-      { class: `mode-card ${m}`, onclick: () => go(`#/hra/${m}`), 'aria-label': `${MODES[m].name}: ${MODES[m].short}` },
-      h('div', {}, h('h2', {}, MODES[m].name), h('p', {}, MODES[m].short), status),
+      { class: `swatch ${m}`, onclick: () => go(`#/hra/${m}`), 'aria-label': `${MODES[m].name}: ${MODES[m].short}` },
+      h('div', { class: 'tag' }, h('h2', {}, MODES[m].name), h('p', {}, MODES[m].short), status),
       cardArt(m),
     );
   });
@@ -265,32 +318,33 @@ async function renderHome() {
       h(
         'div',
         { class: 'chips' },
-        me?.streak ? h('span', { class: 'chip', title: 'Dni v rade' }, `🔥 ${me.streak}`) : null,
-        h('a', { class: 'chip icon', href: '#/rebricek', 'aria-label': 'Rebríček' }, '🏆'),
-        h('a', { class: 'chip icon', href: '#/profil', 'aria-label': 'Profil' }, '👤'),
+        me?.streak ? h('span', { class: 'chip', title: 'Dni v rade' }, icon('flame'), String(me.streak)) : null,
+        h('a', { class: 'chip icon', href: '#/rebricek', 'aria-label': 'Rebríček' }, icon('podium')),
+        h('a', { class: 'chip icon', href: '#/profil', 'aria-label': 'Profil' }, icon('person')),
       ),
     ),
     h(
       'section',
       { class: 'hero' },
-      h('h1', {}, `Hra #${t.num}`),
-      h('p', {}, `${date.charAt(0).toUpperCase() + date.slice(1)} · nová hra ${countdown(t.msLeftApprox)}`),
+      h('span', { class: 'kicker' }, date),
+      h('h1', {}, `Hra č. ${t.num}`),
+      h('p', {}, `Tri hry, tri otázky v každej. Nové ${countdown(t.msLeftApprox)}.`),
     ),
     h('div', { class: 'modes' }, cards),
     anyDone
       ? h(
           'div',
-          { class: 'total-card' },
-          h('div', {}, h('small', {}, allDone ? 'Dnešný výsledok' : 'Zatiaľ dnes'), h('div', { class: 'big' }, `${fmtNum(t.total)} b`)),
-          h('button', { class: 'btn dark', onclick: () => share(t) }, 'Zdieľať'),
+          { class: 'total' },
+          h('div', {}, h('span', { class: 'kicker' }, allDone ? 'Dnešný výsledok' : 'Zatiaľ dnes'), h('div', { class: 'big' }, fmtNum(t.total), h('small', {}, 'b'))),
+          h('button', { class: 'btn ink', onclick: () => share(t) }, 'Zdieľať'),
         )
       : null,
-    h('div', { class: 'ornament' }),
+    h('div', { class: 'strip' }),
     h(
       'div',
       { class: 'row' },
-      h('a', { class: 'btn ghost grow', href: '#/partie' }, '👥 Partie'),
-      h('a', { class: 'btn ghost grow', href: '#/rebricek' }, '🏆 Rebríček'),
+      h('a', { class: 'btn ghost grow', href: '#/partie' }, 'Partie'),
+      h('a', { class: 'btn ghost grow', href: '#/rebricek' }, 'Rebríček'),
     ),
     yest,
     h(
@@ -298,7 +352,7 @@ async function renderHome() {
       { class: 'links' },
       h('a', { href: '#/ako' }, 'Ako hrať'),
       h('a', { href: '#/sukromie' }, 'Súkromie'),
-      h('a', { href: 'https://github.com/jergusino/ozvena', id: 'src-link', rel: 'noopener' }, 'Zdrojový kód'),
+      h('a', { href: 'https://github.com/jergusino/ozvena', rel: 'noopener' }, 'Zdrojový kód'),
     ),
   );
   mount(page);
@@ -313,7 +367,7 @@ async function renderHome() {
       yest.appendChild(
         h(
           'section',
-          { class: 'card' },
+          { class: 'card on-paper' },
           h('h3', {}, 'Včerajšia ozvena'),
           h(
             'div',
@@ -322,7 +376,7 @@ async function renderHome() {
               h(
                 'div',
                 { class: 'q' },
-                h('b', {}, `${MODES[q.mode].emoji} ${q.prompt}`),
+                h('b', {}, icon(q.mode), q.prompt),
                 q.mode === 'vlak'
                   ? h('span', { class: 'small muted' }, q.best.length ? 'Najbližšie: ' + q.best.map((b) => `${b.canonical} (${b.year})`).join(', ') : 'Nikto nehral.')
                   : h(
@@ -359,8 +413,12 @@ async function renderPlay(mode) {
   const sceneBox = h('div', { class: 'scene' });
   let scene = SCENES[mode]();
   sceneBox.appendChild(scene.el);
-  const box = h('div', { class: 'qbox' });
-  const progress = h('div', { class: 'progress', 'aria-label': `Otázka ${idx + 1} z ${qs.length}` }, qs.map((x, i) => h('i', { class: x.state === 'done' ? 'done' : i === idx ? 'now' : '' })));
+  const box = h('div', { class: 'qbox on-paper' });
+  const progress = h(
+    'div',
+    { class: 'progress', 'aria-label': `Otázka ${idx + 1} z ${qs.length}` },
+    qs.map((x, i) => (x.state === 'done' ? icon('flower') : i === idx ? icon('echo') : pipEmpty())),
+  );
   const screen = h(
     'main',
     { class: `play ${mode}` },
@@ -368,7 +426,7 @@ async function renderPlay(mode) {
     h(
       'div',
       { class: 'play-ui' },
-      h('div', { class: 'play-top' }, h('button', { class: 'close', 'aria-label': 'Zavrieť', onclick: () => go('#/') }, '✕'), h('span', { class: 'title' }, `${MODES[mode].emoji} ${MODES[mode].name}`), progress),
+      h('div', { class: 'play-top' }, closeBtn(), h('span', { class: 'title' }, icon(mode), MODES[mode].name), progress),
       box,
     ),
   );
@@ -376,10 +434,10 @@ async function renderPlay(mode) {
 
   const showIntro = () => {
     box.replaceChildren(
-      h('div', { class: 'qhead' }, h('span', { class: 'kicker' }, `Otázka ${idx + 1} z ${qs.length}`), h('span', { class: 'kicker', style: 'color:var(--paper-dim)' }, `${t.modes[mode].seconds} s`)),
+      h('div', { class: 'qhead' }, h('span', { class: 'kicker' }, `Otázka ${idx + 1} z ${qs.length}`), h('span', { class: 'kicker' }, `${t.modes[mode].seconds} sekúnd`)),
       h('p', { class: 'prompt' }, idx === 0 ? MODES[mode].short : 'Pripravený?'),
       h('p', { class: 'rule' }, MODES[mode].rule),
-      h('button', { class: 'btn block', onclick: begin }, idx === 0 ? 'Začať' : 'Ďalšia otázka'),
+      h('button', { class: 'btn ink block', onclick: begin }, idx === 0 ? 'Začať' : 'Ďalšia otázka'),
     );
     box.querySelector('button').focus();
   };
@@ -405,14 +463,22 @@ async function renderPlay(mode) {
     const offset = st.serverNow - Date.now();
     const total = st.seconds * 1000;
     const input = h('input', { class: 'input', maxlength: 40, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'send', placeholder: 'Tvoja odpoveď…', 'aria-label': 'Tvoja odpoveď' });
-    const C = 2 * Math.PI * 22;
-    const fg = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    // a ring of stamped dots, one per second
     const timerNum = h('span', {}, String(st.seconds));
     const timer = h('div', { class: 'timer', 'aria-hidden': 'true' });
-    timer.innerHTML = `<svg viewBox="0 0 52 52"><circle class="bg" cx="26" cy="26" r="22"/></svg>`;
-    for (const [k, v] of Object.entries({ class: 'fg', cx: 26, cy: 26, r: 22, 'stroke-dasharray': C, 'stroke-dashoffset': 0 })) fg.setAttribute(k, v);
-    timer.firstChild.appendChild(fg);
-    timer.appendChild(timerNum);
+    const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    ring.setAttribute('viewBox', '0 0 58 58');
+    const dots = [];
+    for (let i = 0; i < st.seconds; i++) {
+      const a = (i / st.seconds) * 2 * Math.PI - Math.PI / 2;
+      const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      c.setAttribute('cx', (29 + Math.cos(a) * 25).toFixed(2));
+      c.setAttribute('cy', (29 + Math.sin(a) * 25).toFixed(2));
+      c.setAttribute('r', '2.6');
+      ring.appendChild(c);
+      dots.push(c);
+    }
+    timer.append(ring, timerNum);
     let blurred = false;
     let sent = false;
     const onVis = () => {
@@ -439,8 +505,9 @@ async function renderPlay(mode) {
     };
     const update = () => {
       const left = Math.max(0, st.deadline - (Date.now() + offset));
-      fg.setAttribute('stroke-dashoffset', String(C * (1 - left / total)));
-      timerNum.textContent = String(Math.ceil(left / 1000));
+      const secs = Math.ceil(left / 1000);
+      dots.forEach((d, i) => d.classList.toggle('gone', i >= Math.round((secs / (total / 1000)) * dots.length)));
+      timerNum.textContent = String(secs);
       timer.classList.toggle('hurry', left < 5000);
       if (left <= 0) send();
     };
@@ -459,7 +526,7 @@ async function renderPlay(mode) {
           },
         },
         input,
-        h('button', { class: 'btn', type: 'submit', 'aria-label': 'Odoslať' }, '➜'),
+        h('button', { class: 'btn ink', type: 'submit', 'aria-label': 'Odoslať' }, icon('arrow')),
       ),
     );
     update();
@@ -471,14 +538,9 @@ async function renderPlay(mode) {
       h(
         'div',
         { class: 'echo' },
-        h('span', { class: 'word' }, text || '…'),
-        h('span', { class: 'ghost' }, text || '…'),
-        h('span', { class: 'ghost' }, text || '…'),
-        h('span', { class: 'ghost' }, text || '…'),
-        h('span', { class: 'ring' }),
-        h('span', { class: 'ring' }),
+        [0, 1, 2, 3].map(() => h('span', { class: 'word' }, text || '…')),
       ),
-      h('p', { class: 'center muted', style: 'margin:0' }, mode === 'stado' ? 'Počúvam, čo kričí stádo…' : mode === 'jaskyna' ? 'Počúvam ozvenu z hĺbky…' : 'Hľadám v cestovnom poriadku…'),
+      h('p', { class: 'center', style: 'margin:0' }, mode === 'stado' ? 'Počúvam, čo kričí stádo…' : mode === 'jaskyna' ? 'Počúvam ozvenu z hĺbky…' : 'Hľadám v cestovnom poriadku…'),
     );
   }
 
@@ -490,7 +552,7 @@ async function renderPlay(mode) {
     const extra = [];
     if (mode === 'stado' && res.top?.length) {
       const max = res.top[0].pct || 1;
-      extra.push(h('p', { class: 'small muted', style: 'margin:0' }, 'Čo kričí stádo (odhad):'));
+      extra.push(h('p', { class: 'kicker', style: 'margin:0' }, 'Čo kričí stádo'));
       extra.push(
         h(
           'ul',
@@ -504,7 +566,7 @@ async function renderPlay(mode) {
       );
     }
     if (mode === 'jaskyna') {
-      extra.push(h('p', { class: 'small muted', style: 'margin:0 0 12px' }, res.foundTreasure ? '💎 Trafil si dnešný poklad!' : 'Poklad na dne sa odhalí zajtra vo Včerajšej ozvene.'));
+      extra.push(h('p', { class: 'small muted', style: 'margin:0 0 12px' }, res.foundTreasure ? 'Trafil si dnešný poklad na dne!' : 'Poklad na dne sa odhalí zajtra vo Včerajšej ozvene.'));
       if (res.valid && !res.foundTreasure) extra.push(h('p', { class: 'small muted', style: 'margin:-6px 0 12px' }, `Túto odpoveď dá asi ${String(res.pct).replace('.', ',')} % hráčov.`));
     }
     if (mode === 'vlak') {
@@ -547,10 +609,10 @@ async function renderPlay(mode) {
         { class: 'result' },
         h('span', { class: 'kicker' }, res.raw ? `Napísal si: ${res.raw}` : 'Bez odpovede'),
         h('p', { class: 'canonical' }, res.valid ? res.canonical : REASONS[res.reason] || REASONS.invalid),
-        h('div', { class: 'score-line' }, h('span', { class: 'score' }, String(res.score), h('small', {}, 'b')), h('span', { class: 'tier' }, res.tier.label)),
+        h('div', { class: 'score-line' }, h('span', { class: 'score' }, String(res.score), h('small', {}, 'b')), h('span', { class: 'seal' }, res.tier.label)),
         h('p', { class: 'note' }, res.tier.note),
         extra,
-        h('button', { class: 'btn block', onclick: () => (last ? renderModeSummary(mode) : renderPlay(mode)) }, last ? 'Výsledky' : 'Ďalšia otázka'),
+        h('button', { class: 'btn ink block', onclick: () => (last ? renderModeSummary(mode) : renderPlay(mode)) }, last ? 'Výsledky' : 'Ďalšia otázka'),
         res.raw && !res.appealed && res.reason !== 'late' ? h('div', { class: 'center' }, reportBtn) : null,
       ),
     );
@@ -563,10 +625,10 @@ async function renderPlay(mode) {
 
 /** Split-flap style text that settles letter by letter. */
 function flap(text) {
-  const el = h('span');
+  const el = h('span', { class: 'flaps', 'aria-label': text });
   const chars = 'ABCDEFGHIJKLMNOPRSTUVZ0123456789';
   [...text].forEach((ch, i) => {
-    const c = h('span', { class: 'flap' }, ch === ' ' ? ' ' : chars[i % chars.length]);
+    const c = h('span', { class: ch === ' ' ? 'flap sp' : 'flap', 'aria-hidden': 'true' }, ch === ' ' ? ' ' : chars[i % chars.length]);
     el.appendChild(c);
     if (ch === ' ') return;
     let n = 0;
@@ -596,10 +658,10 @@ async function renderModeSummary(mode, t) {
       h(
         'div',
         { class: 'play-ui' },
-        h('div', { class: 'play-top' }, h('button', { class: 'close', 'aria-label': 'Zavrieť', onclick: () => go('#/') }, '✕'), h('span', { class: 'title' }, `${MODES[mode].emoji} ${MODES[mode].name}`), h('span')),
+        h('div', { class: 'play-top' }, closeBtn(), h('span', { class: 'title' }, icon(mode), MODES[mode].name), h('span')),
         h(
           'div',
-          { class: 'qbox' },
+          { class: 'qbox on-paper' },
           h('span', { class: 'kicker' }, 'Hotovo'),
           h('p', { class: 'prompt' }, `${sum} bodov`),
           h(
@@ -614,7 +676,7 @@ async function renderModeSummary(mode, t) {
               ),
             ),
           ),
-          next ? h('button', { class: 'btn block', onclick: () => go(`#/hra/${next}`) }, `Ďalej: ${MODES[next].name}`) : h('button', { class: 'btn block', onclick: () => share(t) }, 'Zdieľať výsledok'),
+          next ? h('button', { class: 'btn ink block', onclick: () => go(`#/hra/${next}`) }, `Ďalej: ${MODES[next].name}`) : h('button', { class: 'btn ink block', onclick: () => share(t) }, 'Zdieľať výsledok'),
           h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn ghost grow', onclick: () => share(t) }, 'Zdieľať'), h('a', { class: 'btn ghost grow', href: '#/rebricek' }, 'Rebríček')),
         ),
       ),
@@ -635,12 +697,12 @@ async function renderBoard(params) {
     h(
       'main',
       { class: 'page' },
-      h('div', { class: 'topbar' }, logo(), h('a', { class: 'chip', href: '#/' }, '← Domov')),
+      h('div', { class: 'topbar' }, logo(), back()),
       h('h1', { class: 'section-title' }, 'Rebríček'),
       h('div', { class: 'tabs' }, tab('Dnes', 'day', league), tab('Tento týždeň', 'week', league)),
-      h('div', { class: 'tabs' }, tab('Všetci', period, ''), (me?.leagues || []).map((l) => tab(`👥 ${l.name}`, period, l.id))),
+      h('div', { class: 'tabs' }, tab('Všetci', period, ''), (me?.leagues || []).map((l) => tab(l.name, period, l.id))),
       list,
-      h('p', { class: 'small muted', style: 'margin-top:14px' }, '👀 = počas otázky odišiel z hry (iná karta alebo appka). Dá sa to mať aj nevinne, ale partia to vidí.'),
+      h('p', { class: 'small muted', style: 'margin-top:16px;display:flex;gap:8px;align-items:flex-start' }, h('span', { style: 'width:22px;flex:none;margin-top:3px' }, icon('eye')), 'Oko = počas otázky odišiel z hry (iná karta alebo appka). Dá sa to mať aj nevinne, ale partia to vidí.'),
     ),
   );
   try {
@@ -655,8 +717,8 @@ async function renderBoard(params) {
       h(
         'li',
         { class: r.me ? 'me' : '' },
-        h('span', { class: 'rank' }, String(r.rank)),
-        h('span', { class: 'nick' }, r.nick, r.blurred ? ' 👀' : '', period === 'week' ? h('span', { class: 'small muted' }, ` · ${r.days} ${plural(r.days, 'deň', 'dni', 'dní')}`) : ''),
+        h('span', { class: 'rank' }, r.rank === 1 ? icon('flower', { label: '1.', cloth: r.me ? 'var(--resist)' : 'var(--indigo)' }) : String(r.rank)),
+        h('span', { class: 'nick' }, r.nick, r.blurred ? icon('eye', { label: 'odišiel z hry', cloth: r.me ? 'var(--resist)' : 'var(--indigo)' }) : '', period === 'week' ? h('span', { class: 'small muted' }, ` · ${r.days} ${plural(r.days, 'deň', 'dni', 'dní')}`) : ''),
         h('span', { class: 'pts' }, fmtNum(r.total)),
       );
     list.replaceChildren(
@@ -694,20 +756,20 @@ async function renderLeagues() {
     h(
       'main',
       { class: 'page' },
-      h('div', { class: 'topbar' }, logo(), h('a', { class: 'chip', href: '#/' }, '← Domov')),
+      h('div', { class: 'topbar' }, logo(), back()),
       h('h1', { class: 'section-title' }, 'Partie'),
       h('p', { class: 'muted' }, 'Súkromný rebríček s kamošmi. Pošli im odkaz, pridajú sa jedným ťuknutím.'),
       me.leagues.length
         ? me.leagues.map((l) =>
             h(
               'section',
-              { class: 'card' },
+              { class: 'card on-paper' },
               h('h3', {}, l.name),
               h('p', { class: 'small muted', style: 'margin:0 0 12px' }, `${l.members} ${plural(l.members, 'hráč', 'hráči', 'hráčov')} · kód `, h('span', { class: 'code' }, l.id)),
               h(
                 'div',
                 { class: 'row' },
-                h('button', { class: 'btn small', onclick: () => shareInvite(l) }, 'Pozvať'),
+                h('button', { class: 'btn small ink', onclick: () => shareInvite(l) }, 'Pozvať'),
                 h('a', { class: 'btn small ghost', href: `#/rebricek?partia=${l.id}` }, 'Rebríček'),
                 h(
                   'button',
@@ -727,7 +789,7 @@ async function renderLeagues() {
         : h('div', { class: 'empty' }, 'Zatiaľ nie si v žiadnej partii.'),
       h(
         'section',
-        { class: 'card' },
+        { class: 'card on-paper' },
         h('h3', {}, 'Nová partia'),
         h(
           'form',
@@ -746,12 +808,12 @@ async function renderLeagues() {
             },
           },
           h('div', { class: 'grow' }, nameIn),
-          h('button', { class: 'btn', type: 'submit' }, 'Vytvoriť'),
+          h('button', { class: 'btn ink', type: 'submit' }, 'Vytvoriť'),
         ),
       ),
       h(
         'section',
-        { class: 'card' },
+        { class: 'card on-paper' },
         h('h3', {}, 'Mám kód'),
         h(
           'form',
@@ -763,7 +825,7 @@ async function renderLeagues() {
             },
           },
           h('div', { class: 'grow' }, codeIn),
-          h('button', { class: 'btn', type: 'submit' }, 'Pridať sa'),
+          h('button', { class: 'btn ink', type: 'submit' }, 'Pridať sa'),
         ),
       ),
     ),
@@ -795,14 +857,14 @@ async function renderJoin(code) {
       h('div', { class: 'topbar' }, logo()),
       h(
         'section',
-        { class: 'card center' },
+        { class: 'card center on-paper' },
         h('p', { class: 'kicker' }, 'Pozvánka'),
         h('h1', { class: 'section-title' }, info.name),
         h('p', { class: 'muted' }, `${info.members} ${plural(info.members, 'hráč', 'hráči', 'hráčov')} už hrá.`),
         h(
           'button',
           {
-            class: 'btn block',
+            class: 'btn ink block',
             onclick: async () => {
               try {
                 await ensurePlayer();
@@ -825,10 +887,10 @@ async function renderJoin(code) {
 // ---------------------------------------------------------------- profile
 async function renderProfile() {
   await loadMe();
-  const page = h('main', { class: 'page' }, h('div', { class: 'topbar' }, logo(), h('a', { class: 'chip', href: '#/' }, '← Domov')));
+  const page = h('main', { class: 'page' }, h('div', { class: 'topbar' }, logo(), back()));
   page.appendChild(h('h1', { class: 'section-title' }, 'Profil'));
   if (!me) {
-    page.appendChild(h('div', { class: 'card' }, h('p', {}, 'Ešte nemáš profil.'), h('button', { class: 'btn', onclick: () => ensurePlayer().then(renderProfile).catch(() => {}) }, 'Vytvoriť')));
+    page.appendChild(h('div', { class: 'card on-paper' }, h('p', {}, 'Ešte nemáš profil.'), h('button', { class: 'btn ink', onclick: () => ensurePlayer().then(renderProfile).catch(() => {}) }, 'Vytvoriť')));
     page.appendChild(transferIn());
     return mount(page);
   }
@@ -837,13 +899,13 @@ async function renderProfile() {
   page.append(
     h(
       'section',
-      { class: 'card' },
+      { class: 'card on-paper' },
       h('h3', {}, me.nick),
-      h('p', { class: 'muted', style: 'margin:0' }, `🔥 ${me.streak} ${plural(me.streak, 'deň', 'dni', 'dní')} v rade · najviac ${me.bestStreak}`),
+      h('p', { class: 'muted', style: 'margin:0' }, `Séria: ${me.streak} ${plural(me.streak, 'deň', 'dni', 'dní')} v rade · najviac ${me.bestStreak}`),
     ),
     h(
       'section',
-      { class: 'card' },
+      { class: 'card on-paper' },
       h('h3', {}, 'Prezývka'),
       h(
         'form',
@@ -861,12 +923,12 @@ async function renderProfile() {
           },
         },
         h('div', { class: 'grow' }, nickIn),
-        h('button', { class: 'btn', type: 'submit' }, 'Uložiť'),
+        h('button', { class: 'btn ink', type: 'submit' }, 'Uložiť'),
       ),
     ),
     h(
       'section',
-      { class: 'card' },
+      { class: 'card on-paper' },
       h('h3', {}, 'Kód na prenos'),
       h('p', { class: 'small muted' }, 'Tento kód je tvoj účet. S ním si otvoríš svoje skóre na inom zariadení. Nikomu ho neposielaj.'),
       secretBox,
@@ -880,13 +942,13 @@ async function renderProfile() {
     transferIn(),
     h(
       'section',
-      { class: 'card' },
+      { class: 'card on-paper' },
       h('h3', {}, 'Vymazať moje dáta'),
       h('p', { class: 'small muted' }, 'Zmaže prezývku, všetky tvoje odpovede, skóre a partie, ktoré si založil. Nedá sa vrátiť.'),
       h(
         'button',
         {
-          class: 'btn small red',
+          class: 'btn small ink',
           onclick: async () => {
             if (!confirm('Naozaj zmazať všetko?')) return;
             try {
@@ -911,7 +973,7 @@ function transferIn() {
   const input = h('input', { class: 'input', placeholder: 'Vlož kód', autocomplete: 'off', 'aria-label': 'Kód na prenos' });
   return h(
     'section',
-    { class: 'card' },
+    { class: 'card on-paper' },
     h('h3', {}, 'Mám kód z iného zariadenia'),
     h(
       'form',
@@ -933,7 +995,7 @@ function transferIn() {
         },
       },
       h('div', { class: 'grow' }, input),
-      h('button', { class: 'btn', type: 'submit' }, 'Prihlásiť'),
+      h('button', { class: 'btn ink', type: 'submit' }, 'Prihlásiť'),
     ),
   );
 }
@@ -944,22 +1006,23 @@ function textPage(title, blocks) {
     h(
       'main',
       { class: 'page' },
-      h('div', { class: 'topbar' }, logo(), h('a', { class: 'chip', href: '#/' }, '← Domov')),
+      h('div', { class: 'topbar' }, logo(), back()),
       h('h1', { class: 'section-title' }, title),
-      blocks.map(([t, ...ps]) => h('section', { class: 'card' }, h('h3', {}, t), ps.map((p) => h('p', { class: 'muted' }, p)))),
+      blocks.map(([t, ...ps]) => h('section', { class: 'card on-paper' }, h('h3', {}, t), ps.map((p) => h('p', { class: 'muted' }, p)))),
     ),
   );
 }
 
 function renderHow() {
   textPage('Ako hrať', [
+    ['Prečo modrotlač', 'Ozvena je potlačená ako modrotlač, slovenská ľudová látka zapísaná v UNESCO. Biele vzory na indigu. Čím hlbšie ideš v Jaskyni, tým tmavšie indigo.'],
     ['Každý deň 3 hry', 'Stádo, Jaskyňa a Vlak. V každej 3 otázky. Všetci majú rovnaké otázky. O polnoci (slovenský čas) prídu nové.'],
-    ['🐑 Stádo', MODES.stado.rule, 'Body = ako blízko si k najčastejšej odpovedi (0–100). Kým hrá málo ľudí, popularitu odhaduje AI, potom rozhodujú hráči.'],
-    ['🦇 Jaskyňa', MODES.jaskyna.rule, 'Bežná odpoveď = 10 bodov. Čím vzácnejšia, tým viac, až po 99. Každá otázka má jeden skrytý poklad za 100. Odpovede typu „technicky áno" (paradajka ako ovocie) dostanú len 15.'],
-    ['🚂 Vlak', MODES.vlak.rule, 'Presne načas = 100 bodov. Každý rok meškania body ubúdajú.'],
+    ['Stádo', MODES.stado.rule, 'Body = ako blízko si k najčastejšej odpovedi (0–100). Kým hrá málo ľudí, popularitu odhaduje AI, potom rozhodujú hráči.'],
+    ['Jaskyňa', MODES.jaskyna.rule, 'Bežná odpoveď = 10 bodov. Čím vzácnejšia, tým viac, až po 99. Každá otázka má jeden skrytý poklad za 100. Odpovede typu „technicky áno" (paradajka ako ovocie) dostanú len 15.'],
+    ['Vlak', MODES.vlak.rule, 'Presne načas = 100 bodov. Každý rok meškania body ubúdajú.'],
     ['Kto rozhoduje?', 'Odpovede hodnotí AI (otvorené modely). Toleruje preklepy, diakritiku, pády aj češtinu. Ak ti odmietne skutočnú vec, ťukni na „Nesúhlasím" a rozhodne porota dvoch ďalších AI (3 odvolania denne).'],
-    ['Fair play', 'Na odpoveď máš 20–25 sekúnd, takže googliť sa veľmi nedá. Ak počas otázky odídeš z hry, v rebríčku máš 👀.'],
-    ['Partie a séria', 'Založ si partiu a pošli kamošom odkaz. Rebríček je denný aj týždenný. 🔥 = koľko dní v rade hráš.'],
+    ['Fair play', 'Na odpoveď máš 20–25 sekúnd, takže googliť sa veľmi nedá. Ak počas otázky odídeš z hry, v rebríčku máš oko.'],
+    ['Partie a séria', 'Založ si partiu a pošli kamošom odkaz. Rebríček je denný aj týždenný. Séria (plamienok) = koľko dní v rade hráš.'],
   ]);
 }
 
@@ -967,7 +1030,8 @@ function renderPrivacy() {
   textPage('Súkromie', [
     ['Čo o tebe vieme', 'Iba prezývku, ktorú si vyberieš, tvoje odpovede a skóre. Žiadny e-mail, meno, telefón ani poloha.'],
     ['Účet bez registrácie', 'Tvoj prehliadač dostane náhodný tajný kód. U nás je uložený len jeho odtlačok (hash). Keď vymažeš dáta prehliadača, účet stratíš, preto si kód môžeš skopírovať v profile.'],
-    ['Bez sledovania', 'Žiadne cookies, reklamy ani analytika. Písma sa načítavajú z Bunny Fonts, ktoré neukladajú IP adresy.'],
+    ['Bez sledovania', 'Žiadne cookies, reklamy ani analytika. Písma aj všetko ostatné posielame z vlastného servera, nič sa nenačítava od tretích strán.'],
+    ['Kde to beží', 'Stránku hry posiela GitHub Pages, hru a databázu Cloudflare. Obaja vidia tvoju IP adresu ako pri každej webstránke. My si ju neukladáme.'],
     ['AI', 'Tvoja odpoveď (len text, bez prezývky) ide na kontrolu otvorenému AI modelu na Cloudflare Workers AI. Cloudflare na nej netrénuje.'],
     ['Ako dlho', 'Presný text odpovedí mažeme po 30 dňoch. Zostanú len súhrnné počty (napr. „jablko napísalo 120 ľudí"). Ochrana proti spamu ukladá len dočasný odtlačok, ktorý sa mení každý deň a maže sa po 2 dňoch.'],
     ['Verejné', 'V rebríčku je viditeľná tvoja prezývka a body. Nepíš do prezývky skutočné meno.'],

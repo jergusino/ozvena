@@ -609,23 +609,31 @@ async function cron(env) {
 
 const SECURITY_HEADERS = {
   'content-security-policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.bunny.net; font-src https://fonts.bunny.net; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'",
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 };
 
+const decoded = new Map();
+function assetBody(path, file) {
+  if (!file.base64) return file.body;
+  if (!decoded.has(path)) decoded.set(path, Uint8Array.from(atob(file.body), (c) => c.charCodeAt(0)));
+  return decoded.get(path);
+}
+
 function serveAsset(request, url) {
   // Unknown paths fall back to the app shell (hash routing does the rest).
-  const file = ASSET_FILES[url.pathname] || ASSET_FILES['/index.html'];
+  const path = ASSET_FILES[url.pathname] ? url.pathname : '/index.html';
+  const file = ASSET_FILES[path];
   const headers = {
     ...SECURITY_HEADERS,
     'content-type': file.type,
     etag: file.etag,
-    'cache-control': file.type.startsWith('text/html') ? 'no-cache' : 'public, max-age=300',
+    'cache-control': file.type.startsWith('text/html') ? 'no-cache' : file.type === 'font/woff2' ? 'public, max-age=31536000, immutable' : 'public, max-age=300',
   };
   if (request.headers.get('if-none-match') === file.etag) return new Response(null, { status: 304, headers });
-  return new Response(request.method === 'HEAD' ? null : file.body, { headers });
+  return new Response(request.method === 'HEAD' ? null : assetBody(path, file), { headers });
 }
 
 // ---------- router ----------
@@ -650,25 +658,55 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return serveAsset(request, url);
-    try {
-      if (request.method !== 'GET' && request.method !== 'HEAD') {
-        // Same-origin only: blocks other sites from posting on a player's behalf.
-        const origin = request.headers.get('origin');
-        if (origin && origin !== url.origin) throw new HttpError(403, 'Zakázané.');
-      }
-      if (url.pathname.startsWith('/api/admin/')) return await admin(env, request, url);
-      const m = url.pathname.match(/^\/api\/leagues\/([A-Za-z0-9]{6})$/);
-      if (m && request.method === 'GET') return await leagueInfo(env, m[1]);
-      const route = routes.find(([method, path]) => method === request.method && path === url.pathname);
-      if (!route) throw new HttpError(404, 'Nenájdené.');
-      return await route[2](env, request, url);
-    } catch (e) {
-      if (e instanceof HttpError) return json({ error: e.message }, e.status);
-      console.log('error', e.stack || e.message);
-      return json({ error: 'Niečo sa pokazilo. Skús znova.' }, 500);
+    // The game page lives on GitHub Pages (another origin); only that page and this one may call the API.
+    const origin = request.headers.get('origin');
+    const allowed = !origin || origin === url.origin || allowedOrigins(env).has(origin);
+    const cors = origin && allowed && origin !== url.origin;
+    if (request.method === 'OPTIONS') {
+      if (!cors) return new Response(null, { status: 403 });
+      return new Response(null, { status: 204, headers: corsHeaders(origin, true) });
     }
+    const res = await handleApi(request, env, url, allowed);
+    if (cors) for (const [k, v] of Object.entries(corsHeaders(origin))) res.headers.set(k, v);
+    return res;
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil(cron(env));
   },
 };
+
+function allowedOrigins(env) {
+  return new Set(
+    String(env.ALLOWED_ORIGINS || '')
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean),
+  );
+}
+
+function corsHeaders(origin, preflight = false) {
+  const h = { 'access-control-allow-origin': origin, vary: 'Origin' };
+  if (preflight) {
+    h['access-control-allow-methods'] = 'GET, POST, PATCH, DELETE';
+    h['access-control-allow-headers'] = 'authorization, content-type';
+    h['access-control-max-age'] = '86400';
+  }
+  return h;
+}
+
+async function handleApi(request, env, url, allowed) {
+  try {
+    // Other sites may not post on a player's behalf.
+    if (request.method !== 'GET' && request.method !== 'HEAD' && !allowed) throw new HttpError(403, 'Zakázané.');
+    if (url.pathname.startsWith('/api/admin/')) return await admin(env, request, url);
+    const m = url.pathname.match(/^\/api\/leagues\/([A-Za-z0-9]{6})$/);
+    if (m && request.method === 'GET') return await leagueInfo(env, m[1]);
+    const route = routes.find(([method, path]) => method === request.method && path === url.pathname);
+    if (!route) throw new HttpError(404, 'Nenájdené.');
+    return await route[2](env, request, url);
+  } catch (e) {
+    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    console.log('error', e.stack || e.message);
+    return json({ error: 'Niečo sa pokazilo. Skús znova.' }, 500);
+  }
+}

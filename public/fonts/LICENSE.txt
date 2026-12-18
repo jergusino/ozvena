@@ -1,0 +1,6 @@
+Fonts in this folder are licensed under the SIL Open Font License 1.1.
+
+Young Serif: Copyright 2023 The Young Serif Project Authors (https://github.com/noirblancrouge/YoungSerif)
+Atkinson Hyperlegible Next: Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next)
+
+Full license text: https://openfontlicense.org

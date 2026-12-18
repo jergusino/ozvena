@@ -11,18 +11,24 @@ const types = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.webmanifest': 'application/manifest+json',
+  '.woff2': 'font/woff2',
+  '.png': 'image/png',
+  '.txt': 'text/plain; charset=utf-8',
 };
+const BINARY = new Set(['.woff2', '.png']);
 const files = {};
 const walk = (dir) => {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
     if (statSync(p).isDirectory()) walk(p);
     else if (types[extname(name)]) {
-      const body = readFileSync(p, 'utf8');
+      const bin = BINARY.has(extname(name));
+      const raw = readFileSync(p);
       files['/' + relative(root, p)] = {
         type: types[extname(name)],
-        etag: '"' + createHash('sha1').update(body).digest('hex').slice(0, 16) + '"',
-        body,
+        etag: '"' + createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"',
+        body: bin ? raw.toString('base64') : raw.toString('utf8'),
+        ...(bin ? { base64: true } : {}),
       };
     }
   }

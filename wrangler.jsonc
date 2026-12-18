@@ -5,22 +5,28 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
+  // The API. The game page itself is on GitHub Pages (ozvena.jergusino.com).
+  "routes": [{ "pattern": "ozvena-api.jergusino.com", "custom_domain": true }],
   // The game files in /public are bundled into the worker (src/assets.gen.js).
-  "build": { "command": "node scripts/build-assets.mjs" },
+  "build": { "command": "node scripts/build-assets.mjs", "watch_dir": ["src", "public"] },
   "ai": { "binding": "AI" },
   "d1_databases": [
     { "binding": "DB", "database_name": "ozvena", "database_id": "a21e6218-2b7c-42c7-82a3-2727c5f93579" }
   ],
   // 00:10 UTC: fresh Workers AI free quota. Makes tomorrow's set (Slovak time).
   "triggers": { "crons": ["10 0 * * *"] },
-  "vars": { "LAUNCH_DAY": "2026-12-18", "AI_DAILY_BUDGET": "9000" },
+  "vars": {
+    "LAUNCH_DAY": "2026-12-18",
+    "AI_DAILY_BUDGET": "9000",
+    "ALLOWED_ORIGINS": "https://ozvena.jergusino.com,https://jergusino.github.io"
+  },
   "observability": { "enabled": true },
   "env": {
     // Offline dev and tests: no Workers AI, backup questions only.
     "local": {
       "name": "ozvena-local",
       "d1_databases": [{ "binding": "DB", "database_name": "ozvena-local", "database_id": "local" }],
-      "vars": { "LAUNCH_DAY": "2026-12-18", "AI_DAILY_BUDGET": "9000", "MOCK_AI": "1", "ADMIN_TOKEN": "local-admin-token-1234567890" }
+      "vars": { "LAUNCH_DAY": "2026-12-18", "AI_DAILY_BUDGET": "9000", "MOCK_AI": "1", "ADMIN_TOKEN": "local-admin-token-1234567890", "ALLOWED_ORIGINS": "http://localhost:8811" }
     }
   }
 }
