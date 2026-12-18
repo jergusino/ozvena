@@ -491,7 +491,7 @@ async function renderPlay(mode) {
   const showIntro = () => {
     box.replaceChildren(
       h('div', { class: 'qhead' }, h('span', { class: 'kicker' }, `Otázka ${idx + 1} z ${qs.length}`), h('span', { class: 'kicker' }, `${t.modes[mode].seconds} sekúnd`)),
-      h('p', { class: 'prompt' }, idx === 0 ? MODES[mode].short : 'Pripravený?'),
+      h('p', { class: 'prompt' }, idx === 0 ? MODES[mode].short : 'Ideme ďalej?'),
       h('p', { class: 'rule' }, MODES[mode].rule),
       h('button', { class: 'btn ink block', onclick: begin }, idx === 0 ? 'Začať' : 'Ďalšia otázka'),
     );
