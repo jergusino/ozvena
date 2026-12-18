@@ -491,7 +491,30 @@ async function renderHome() {
 }
 
 // ---------------------------------------------------------------- play
-const SCENES = { stado: () => stadoScene(), jaskyna: () => jaskynaScene(), vlak: (target) => vlakScene(target) };
+const SCENES = {
+  stado: (target, readout) => stadoScene({ readout }),
+  jaskyna: (target, readout) => jaskynaScene({ readout }),
+  vlak: (target, readout) => vlakScene(target, { readout }),
+};
+// what the little instrument in the corner measures, the hint under each question, the verb on the button
+const STAT = { stado: 'Výška', jaskyna: 'Hĺbka', vlak: 'Rok' };
+const HINT = { stado: '▲ čím viac ľudí napíše to isté, tým vyššie ▲', jaskyna: '▼ čím vzácnejšia odpoveď, tým hlbšie ▼', vlak: '◂ čím bližšie k roku, tým menej meškáš ▸' };
+const VERB = { stado: 'Pustiť ▲', jaskyna: 'Spustiť ▼', vlak: 'Vypraviť ▸' };
+
+/** The play bar: close and the instrument on the left, progress in the middle, points on the right. */
+function playBar(mode, caption, progress, statVal, scoreVal) {
+  return h(
+    'header',
+    { class: 'play-bar' },
+    h(
+      'div',
+      { class: 'hud' },
+      h('div', { class: 'hud-l' }, closeBtn(), h('div', { class: 'stat' }, h('span', {}, STAT[mode]), statVal)),
+      h('div', { class: 'hud-c' }, progress, h('span', { class: 'hud-cap' }, caption)),
+      h('div', { class: 'hud-r' }, h('div', { class: 'stat' }, h('span', {}, 'Body'), scoreVal)),
+    ),
+  );
+}
 
 async function renderPlay(mode) {
   if (!MODES[mode]) return go('#/');
@@ -506,29 +529,39 @@ async function renderPlay(mode) {
   if (idx < 0) return renderModeSummary(mode, t);
   const q = qs[idx];
 
+  const statVal = h('b', {}, '—');
+  const before = qs.reduce((s, x) => s + (x.state === 'done' ? x.result?.score || 0 : 0), 0);
+  const scoreVal = h('b', {}, String(before));
+  const readout = (v) => (statVal.textContent = v);
   const sceneBox = h('div', { class: 'stage' });
-  let scene = SCENES[mode]();
+  let scene = SCENES[mode](undefined, readout);
   sceneBox.appendChild(scene.el);
-  const box = h('div', { class: 'qbox on-paper sheet' });
   const progress = h(
     'div',
     { class: 'progress', 'aria-label': `Otázka ${idx + 1} z ${qs.length}` },
     qs.map((x, i) => (x.state === 'done' ? icon('flower') : i === idx ? icon('echo') : pipEmpty())),
   );
-  mount(playFrame(mode, progress, sceneBox, box));
+  const top = h('div');
+  const mid = h('div');
+  const dock = h('div');
+  mount(playFrame(mode, playBar(mode, `${MODES[mode].name} · ${idx + 1} z ${qs.length}`, progress, statVal, scoreVal), sceneBox, { top, mid, dock }));
 
+  const card = (...body) => h('div', { class: 'qcard on-paper' }, ...body);
   const showIntro = () => {
-    box.replaceChildren(
-      h('div', { class: 'qhead' }, h('span', { class: 'kicker' }, `Otázka ${idx + 1} z ${qs.length}`), h('span', { class: 'kicker' }, `${t.modes[mode].seconds} sekúnd`)),
-      h('p', { class: 'prompt' }, idx === 0 ? MODES[mode].short : 'Pripravený?'),
-      h('p', { class: 'rule' }, MODES[mode].rule),
-      h('button', { class: 'btn ink block', onclick: begin }, idx === 0 ? 'Začať' : 'Ďalšia otázka'),
+    mid.replaceChildren();
+    top.replaceChildren(
+      card(
+        h('span', { class: 'kicker' }, `Otázka ${idx + 1} z ${qs.length} · ${t.modes[mode].seconds} sekúnd`),
+        h('p', { class: 'prompt' }, idx === 0 ? MODES[mode].short : 'Pripravený na ďalšiu?'),
+        h('p', { class: 'rule' }, MODES[mode].rule),
+      ),
     );
-    box.querySelector('button').focus();
+    dock.replaceChildren(h('button', { class: 'btn hero-go block cta', onclick: begin }, idx === 0 ? 'Začať' : 'Ďalšia otázka'));
+    dock.querySelector('button').focus();
   };
 
   async function begin() {
-    box.querySelector('button').disabled = true;
+    dock.querySelector('button').disabled = true;
     let st;
     try {
       st = await api('/api/start', { method: 'POST', body: { qid: q.id } });
@@ -538,7 +571,7 @@ async function renderPlay(mode) {
     }
     if (st.answered) return showResult(st.result);
     if (mode === 'vlak') {
-      scene = SCENES.vlak(st.target);
+      scene = SCENES.vlak(st.target, readout);
       sceneBox.replaceChildren(scene.el);
     }
     askQuestion(st);
@@ -597,9 +630,9 @@ async function renderPlay(mode) {
       if (left <= 0) send();
     };
     const tick = setInterval(update, 200);
-    box.replaceChildren(
-      h('div', { class: 'qhead' }, h('span', { class: 'kicker' }, `${MODES[mode].name} · ${idx + 1}/${qs.length}`), timer),
-      h('p', { class: 'prompt' }, st.prompt),
+    mid.replaceChildren();
+    top.replaceChildren(card(h('span', { class: 'kicker' }, `Otázka ${idx + 1} z ${qs.length}`), h('p', { class: 'prompt' }, st.prompt), h('p', { class: 'hint' }, HINT[mode])));
+    dock.replaceChildren(
       h(
         'form',
         {
@@ -610,8 +643,9 @@ async function renderPlay(mode) {
             else input.focus();
           },
         },
+        timer,
         input,
-        h('button', { class: 'btn ink', type: 'submit', 'aria-label': 'Odoslať' }, icon('arrow')),
+        h('button', { class: 'btn hero-go go-btn', type: 'submit' }, VERB[mode]),
       ),
     );
     update();
@@ -619,51 +653,54 @@ async function renderPlay(mode) {
   }
 
   function listen(text) {
-    box.replaceChildren(
+    top.replaceChildren();
+    dock.replaceChildren();
+    mid.replaceChildren(
       h(
         'div',
-        { class: 'echo' },
-        [0, 1, 2, 3].map(() => h('span', { class: 'word' }, text || '…')),
+        { class: 'res' },
+        h('div', { class: 'echo' }, [0, 1, 2, 3].map(() => h('span', { class: 'word' }, text || '…'))),
+        h('p', { class: 'listen' }, mode === 'stado' ? 'Zisťujem, odkiaľ fúka vietor…' : mode === 'jaskyna' ? 'Počúvam ozvenu z hĺbky…' : 'Hľadám v cestovnom poriadku…'),
       ),
-      h('p', { class: 'center', style: 'margin:0' }, mode === 'stado' ? 'Zisťujem, odkiaľ fúka vietor…' : mode === 'jaskyna' ? 'Počúvam ozvenu z hĺbky…' : 'Hľadám v cestovnom poriadku…'),
     );
   }
 
   async function showResult(res) {
-    box.classList.add('waiting');
+    top.replaceChildren();
+    mid.replaceChildren();
+    dock.replaceChildren();
     await scene.play(res);
-    box.classList.remove('waiting');
     const last = idx === qs.length - 1;
+    const pc = (n) => `${String(n).replace('.', ',')} %`;
     const extra = [];
     if (mode === 'stado' && res.top?.length) {
       // what the others wrote, your answer marked in saffron
-      const pc = (n) => `${String(n).replace('.', ',')} %`;
-      const top = res.top.slice(0, 3);
-      const mine = res.valid && top.some((a) => a.canonical === res.canonical);
+      const topA = res.top.slice(0, 3);
+      const mine = res.valid && topA.some((a) => a.canonical === res.canonical);
       extra.push(
         h(
           'ol',
           { class: 'toplist', 'aria-label': 'Najčastejšie odpovede' },
-          top.map((a) => h('li', { class: res.valid && a.canonical === res.canonical ? 'me' : '' }, h('span', {}, a.canonical), h('i', {}), h('b', {}, pc(a.pct)))),
+          topA.map((a) => h('li', { class: res.valid && a.canonical === res.canonical ? 'me' : '' }, h('span', {}, a.canonical), h('i', {}), h('b', {}, pc(a.pct)))),
           res.valid && !mine ? h('li', { class: 'me' }, h('span', {}, `Ty: ${res.canonical}`), h('i', {}), h('b', {}, pc(res.pct))) : null,
         ),
       );
     }
     if (mode === 'jaskyna') {
-      extra.push(h('p', { class: 'small muted', style: 'margin:0 0 12px' }, res.foundTreasure ? 'Trafil si dnešný poklad na dne!' : 'Poklad na dne sa odhalí zajtra vo Včerajšej ozvene.'));
-      if (res.valid && !res.foundTreasure) extra.push(h('p', { class: 'small muted', style: 'margin:-6px 0 12px' }, `Túto odpoveď dá asi ${String(res.pct).replace('.', ',')} % hráčov.`));
+      if (res.valid && !res.foundTreasure) extra.push(h('p', { class: 'res-extra' }, `Túto odpoveď dá asi ${pc(res.pct)} hráčov.`));
+      extra.push(h('p', { class: 'res-extra' }, res.foundTreasure ? 'Trafil si dnešný poklad na dne!' : 'Poklad na dne sa odhalí zajtra vo Včerajšej ozvene.'));
     }
-    if (mode === 'vlak') {
-      const board = h(
-        'div',
-        { class: 'board', 'aria-label': 'Tabuľa odchodov' },
-        h('div', { class: 'row2' }, h('span', { class: 'lbl' }, 'cieľ'), flap(String(res.target))),
-        h('div', { class: 'row2' }, h('span', { class: 'lbl' }, 'tvoj vlak'), flap(res.valid ? String(res.year) : 'zrušený')),
-        h('div', { class: 'row2' }, h('span', { class: 'lbl' }, 'meškanie'), flap(res.valid ? (res.delay === 0 ? 'žiadne' : years(res.delay)) : '—')),
+    if (mode === 'vlak' && res.valid) {
+      extra.push(
+        h(
+          'div',
+          { class: 'board', 'aria-label': 'Tabuľa odchodov' },
+          h('div', { class: 'row2' }, h('span', { class: 'lbl' }, 'cieľ'), flap(String(res.target))),
+          h('div', { class: 'row2' }, h('span', { class: 'lbl' }, 'tvoj vlak'), flap(String(res.year))),
+        ),
       );
-      extra.push(board);
-      extra.push(h('p', { class: 'small muted', style: 'margin:10px 0 12px' }, 'Kto prišiel načas, uvidíš zajtra vo Včerajšej ozvene.'));
     }
+    const dist = !res.valid ? '' : mode === 'stado' ? `${res.score * 5} m` : mode === 'jaskyna' ? `${res.meters} m` : res.delay === 0 ? 'načas' : years(res.delay);
     const reportBtn = h(
       'button',
       {
@@ -675,7 +712,7 @@ async function renderPlay(mode) {
             const r = await api('/api/report', { method: 'POST', body: { qid: q.id } });
             if (r.accepted) {
               toast('Odvolanie uznané! Odpoveď platí.');
-              scene = SCENES[mode](r.result.target);
+              scene = SCENES[mode](r.result.target, readout);
               sceneBox.replaceChildren(scene.el);
               return showResult(r.result);
             }
@@ -687,20 +724,24 @@ async function renderPlay(mode) {
       },
       res.valid ? 'Nesúhlasím s hodnotením' : res.appealed ? '' : 'Nesúhlasím, odpoveď je správna',
     );
-    box.replaceChildren(
+    mid.replaceChildren(
       h(
         'div',
-        { class: 'result' },
-        h('span', { class: 'kicker' }, res.raw ? `Napísal si: ${res.raw}` : 'Bez odpovede'),
-        h('p', { class: 'canonical' }, res.valid ? res.canonical : REASONS[res.reason] || REASONS.invalid),
-        h('div', { class: 'score-line' }, h('span', { class: 'score' }, String(res.score), h('small', {}, 'b')), h('span', { class: 'seal' }, res.tier.label)),
-        h('p', { class: 'note' }, res.tier.note),
+        { class: 'res', role: 'status' },
+        h('p', { class: 'res-tier' }, res.tier.label),
+        res.raw ? h('p', { class: 'res-ans' }, `„${res.valid ? res.canonical : res.raw}“`) : null,
+        !res.valid ? h('p', { class: 'res-why' }, REASONS[res.reason] || REASONS.invalid) : null,
+        h('p', { class: 'res-pts' }, h('b', {}, `+${res.score} b`), dist ? h('span', {}, ` · ${dist}`) : null),
+        h('p', { class: 'res-note' }, res.tier.note),
         extra,
-        h('button', { class: 'btn ink block', onclick: () => (last ? renderModeSummary(mode) : renderPlay(mode)) }, last ? 'Výsledky' : 'Ďalšia otázka'),
-        res.raw && !res.appealed && res.reason !== 'late' ? h('div', { class: 'center' }, reportBtn) : null,
       ),
     );
-    box.querySelector('.btn').focus();
+    scoreVal.textContent = String(before + res.score);
+    dock.replaceChildren(
+      h('button', { class: 'btn hero-go block cta', onclick: () => (last ? renderModeSummary(mode) : renderPlay(mode)) }, last ? 'Výsledky' : 'Ďalšia otázka'),
+      res.raw && !res.appealed && res.reason !== 'late' ? h('div', { class: 'center dock-link' }, reportBtn) : null,
+    );
+    dock.querySelector('.cta').focus();
   }
 
   if (q.state === 'started' || q.state === 'expired') begin();
@@ -731,48 +772,46 @@ async function renderModeSummary(mode, t) {
   const qs = t.modes[mode].questions;
   const sum = qs.reduce((s, q) => s + (q.result?.score || 0), 0);
   const next = ORDER.find((m) => t.modes[m].questions.some((q) => q.state !== 'done'));
-  const scene = SCENES[mode](qs[0]?.result?.target);
+  const statVal = h('b', {}, '—');
+  const scene = SCENES[mode](qs[0]?.result?.target, (v) => (statVal.textContent = v));
   const best = qs.filter((q) => q.result).sort((a, b) => b.result.score - a.result.score)[0];
   mount(
     playFrame(
       mode,
-      h('span', { class: 'progress', 'aria-hidden': 'true' }, qs.map(() => icon('flower'))),
+      playBar(mode, `${MODES[mode].name} · hotovo`, h('span', { class: 'progress', 'aria-hidden': 'true' }, qs.map(() => icon('flower'))), statVal, h('b', {}, String(sum))),
       h('div', { class: 'stage' }, scene.el),
-      h(
-        'div',
-        { class: 'qbox on-paper sheet' },
-        h('span', { class: 'kicker' }, `${MODES[mode].name} · hotovo`),
-        h('p', { class: 'prompt' }, `${sum} ${plural(sum, 'bod', 'body', 'bodov')}`),
-        h('div', { class: 'sum-tiles' }, qs.map((q) => tileArt(mode, q.result))),
-        h(
+      {
+        top: null,
+        mid: h(
           'div',
-          { class: 'sum-list' },
-          qs.map((q, i) =>
-            h(
-              'div',
-              { class: 'item' },
-              h('span', {}, `${i + 1}. ${q.result?.valid ? q.result.canonical : q.result?.raw || '—'}`),
-              h('span', {}, h('span', { class: 'small muted' }, (q.result?.tier?.label || '') + ' '), h('b', {}, String(q.result?.score ?? 0))),
-            ),
+          { class: 'res sum' },
+          h('span', { class: 'res-kick' }, `${MODES[mode].name} · hotovo`),
+          h('p', { class: 'res-tier' }, `${sum} ${plural(sum, 'bod', 'body', 'bodov')}`),
+          h('div', { class: 'sum-tiles' }, qs.map((q) => tileArt(mode, q.result))),
+          h(
+            'ol',
+            { class: 'toplist' },
+            qs.map((q) => h('li', {}, h('span', {}, q.result?.valid ? q.result.canonical : q.result?.raw || '—'), h('i', {}), h('b', {}, `${q.result?.score ?? 0} b`))),
           ),
         ),
-        next ? h('button', { class: 'btn ink block', onclick: () => go(`#/hra/${next}`) }, `Ďalej: ${MODES[next].name}`) : h('button', { class: 'btn ink block', onclick: () => share(t) }, 'Zdieľať dnešný vzor'),
-        h('div', { class: 'row', style: 'margin-top:10px' }, h('a', { class: 'btn ghost small grow', href: '#/' }, 'Domov'), h('a', { class: 'btn ghost small grow', href: '#/rebricek' }, 'Rebríček')),
-      ),
+        dock: [
+          next ? h('button', { class: 'btn hero-go block cta', onclick: () => go(`#/hra/${next}`) }, `Ďalej: ${MODES[next].name}`) : h('button', { class: 'btn hero-go block cta', onclick: () => share(t) }, 'Zdieľať dnešný vzor'),
+          h('div', { class: 'center dock-link' }, h('a', { class: 'linkbtn', href: '#/' }, 'Domov'), h('a', { class: 'linkbtn', href: '#/rebricek' }, 'Rebríček')),
+        ],
+      },
     ),
   );
   if (best?.result) scene.play(best.result);
 }
 
-/** Play layout: the scene fills the whole screen at any size; a bar floats on top, the sheet sits at the bottom centre. */
-function playFrame(mode, progress, stage, sheet) {
-  return h(
-    'div',
-    { class: `play ${mode}` },
-    stage,
-    h('header', { class: 'play-bar' }, h('div', { class: 'wrap' }, closeBtn(), h('span', { class: 'title' }, icon(mode), MODES[mode].name), progress)),
-    h('main', { class: 'play-body' }, h('div', { class: 'wrap' }, sheet)),
-  );
+/**
+ * Play layout, Krillion style: the scene fills the screen and is the main thing.
+ * A slim bar on top, the question card under it, the answer field docked at
+ * the bottom, and the result (and the summary) printed straight onto the scene.
+ */
+function playFrame(mode, bar, stage, { top, mid, dock }) {
+  const slot = (c) => h('div', { class: 'slot' }, c);
+  return h('div', { class: `play ${mode}` }, stage, bar, h('div', { class: 'play-top' }, slot(top)), h('div', { class: 'play-mid' }, slot(mid)), h('div', { class: 'play-dock' }, slot(dock)));
 }
 
 // ---------------------------------------------------------------- leaderboard

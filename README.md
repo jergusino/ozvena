@@ -60,7 +60,8 @@ The day itself is a print: the home screen shows a 3×3 swatch, one stamped squa
 
 The layout is one design at every size, not a phone layout stretched or cropped:
 
-- **Scenes** are drawn edge to edge for the screen they are on. The story stays in a 400-wide band in the middle and the landscape simply continues to the sides, so a wide screen sees more country, never a framed or cut-off picture. The question sheet sits at the bottom centre.
+- **Scenes** are drawn edge to edge for the screen they are on. The story stays in a 400-wide band in the middle and the landscape simply continues to the sides, so a wide screen sees more country, never a framed or cut-off picture.
+- **Play screens** follow Krillion's pacing. Each scene is a tall (or, for Vlak, long) world and the camera travels with your kite, lantern or train, so 100 m is about a third of the screen and the zones are far apart. A thin ruler on the right edge carries a saffron "TY" marker; zone borders are dashed hairlines with small caps, plus a few notes along the way. A slim bar on top shows the instrument (height, depth or year), progress and points. The question card sits under it, the answer field is docked at the bottom, and the result (and the end-of-game summary) is printed straight onto the scene with one button below.
 - **Home** is a printed valley across the full width with the day's title and one stamped button, then a single centred column: the games, today's print, the leaderboard.
 - **Navigation** is a stitched dock at the bottom on phones and moves into the masthead from 900 px. Leaderboard, leagues and profile split into two columns there.
 
