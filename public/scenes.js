@@ -7,8 +7,11 @@ import { INK, svgEl as svg, stamp, inkFilter, flower, sun, echo, sheep, wolf, lo
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = (ms) => new Promise((r) => setTimeout(r, reduced() ? 0 : ms));
 
+/** Wide screens show the scene as a framed panel (400×470), phones as a full-height backdrop. */
+export const STAGE_H = 470;
+const wide = () => window.matchMedia('(min-width: 900px)').matches;
 function root(cloth = INK.indigo) {
-  const s = svg('svg', { viewBox: '0 0 400 800', preserveAspectRatio: 'xMidYMin slice', 'aria-hidden': 'true' });
+  const s = svg('svg', { viewBox: wide() ? `0 0 400 ${STAGE_H}` : '0 0 400 800', preserveAspectRatio: 'xMidYMin slice', 'aria-hidden': 'true' });
   s.appendChild(svg('defs', {}, [inkFilter('ink', 2), inkFilter('ink2', 9)]));
   s.appendChild(svg('rect', { width: 400, height: 800, fill: cloth }));
   return s;
@@ -370,6 +373,8 @@ const ICONS = {
   eye: () => ({ m: { fill: 'M-14 0Q0 -14 14 0Q0 14 -14 0Z', holes: circ(0, 0, 4.5) }, vb: '-15 -10 30 20' }),
   close: () => ({ m: { fill: 'M-10 -7L-7 -10L0 -3L7 -10L10 -7L3 0L10 7L7 10L0 3L-7 10L-10 7L-3 0Z', holes: '' }, vb: '-11 -11 22 22' }),
   arrow: () => ({ m: { fill: 'M-12 -3H4V-10L14 0L4 10V3H-12Z', holes: '' }, vb: '-14 -12 30 24' }),
+  back: () => ({ m: { fill: 'M12 -3H-4V-10L-14 0L-4 10V3H12Z', holes: '' }, vb: '-16 -12 30 24' }),
+  group: () => ({ m: { fill: circ(-7, -7, 6) + 'M-18 14Q-18 1 -7 1Q4 1 4 14Z' + circ(9, -5, 5) + 'M6 14Q6 4 9 3Q19 3 19 14Z', holes: '' }, vb: '-20 -15 40 30' }),
 };
 
 /** Small stamped icon. ink/cloth default to currentColor and the indigo cloth. */
@@ -383,4 +388,51 @@ export function icon(name, { ink = 'currentColor', cloth = INK.indigo, label } =
   el.appendChild(svg('path', { d: m.fill, fill: ink }));
   if (m.holes) el.appendChild(svg('path', { d: m.holes, fill: cloth }));
   return el;
+}
+
+// ---------------------------------------------------------------- day print tiles
+// One printed square per answered question, the same language as the share picture.
+const caveShade = (score) => (score >= 85 ? INK.abyss : score >= 65 ? INK.night : score >= 45 ? INK.deep : score >= 25 ? INK.indigo : INK.wash);
+const FLOCK = [[30, 34], [70, 34], [50, 54], [28, 72], [72, 72]];
+
+export function tileArt(mode, res) {
+  const bg = mode === 'jaskyna' && res?.valid ? caveShade(res.score) : INK.deep;
+  const s = svg('svg', { viewBox: '0 0 100 100', class: 'tile-art', 'aria-hidden': 'true' });
+  s.appendChild(svg('rect', { width: 100, height: 100, fill: bg }));
+  if (!res) {
+    s.appendChild(svg('rect', { x: 9, y: 9, width: 82, height: 82, fill: 'none', stroke: INK.resist, 'stroke-width': 2, 'stroke-dasharray': '2 6', opacity: 0.45 }));
+    return s;
+  }
+  const g = svg('g');
+  s.appendChild(g);
+  if (mode === 'stado') {
+    if (!res.valid) g.appendChild(stamp(wolf(), { x: 50, y: 52, s: 0.78, cloth: bg }));
+    else {
+      const n = Math.max(1, Math.round((res.score / 100) * FLOCK.length));
+      FLOCK.forEach(([x, y], i) =>
+        g.appendChild(i < n ? stamp(sheep(), { x, y, s: 0.42, cloth: bg, edge: 4 }) : svg('path', { d: circ(x, y + 4, 2.4), fill: INK.resist, opacity: 0.6 })),
+      );
+    }
+  } else if (mode === 'jaskyna') {
+    g.appendChild(svg('path', { d: teeth(100, 12, 0), fill: bg === INK.wash ? INK.indigo : INK.wash }));
+    if (!res.valid) {
+      for (let i = 0; i < 4; i++) g.appendChild(svg('path', { d: `M${22 + i * 18} ${44 + (i % 2) * 12} l8 13 l-16 0z`, fill: INK.resist }));
+    } else {
+      const ly = 34 + (res.score / 100) * 34;
+      g.appendChild(svg('line', { x1: 50, y1: 10, x2: 50, y2: ly - 13, stroke: INK.resist, 'stroke-width': 2.4, 'stroke-dasharray': '3 4' }));
+      g.appendChild(res.foundTreasure ? stamp(flower(20), { x: 50, y: ly, cloth: bg }) : stamp(sun(13), { x: 50, y: ly, cloth: bg }));
+    }
+  } else {
+    g.appendChild(svg('path', { d: rect(0, 84, 100, 3), fill: INK.resist }));
+    for (let x = -2; x < 100; x += 12) g.appendChild(svg('path', { d: rect(x, 81, 5, 9), fill: INK.resist, opacity: 0.8 }));
+    g.appendChild(svg('path', { d: rect(83, 44, 2.5, 40) + rect(72, 36, 24, 12), fill: INK.resist }));
+    if (res.valid) {
+      const off = Math.min(52, Math.sqrt(res.delay || 0) * 8);
+      g.appendChild(stamp(loco(), { x: 78 - off, y: 63, s: 0.42, cloth: bg }));
+    } else g.appendChild(svg('path', { d: 'M-10 -7L-7 -10L0 -3L7 -10L10 -7L3 0L10 7L7 10L0 3L-7 10L-10 7L-3 0Z', fill: INK.resist, transform: 'translate(38 58) scale(1.3)' }));
+  }
+  // score stamped in the corner
+  s.appendChild(svg('rect', { x: 0, y: 0, width: 38, height: 24, fill: INK.resist }));
+  s.appendChild(text({ x: 19, y: 18, 'text-anchor': 'middle', 'font-size': 16, fill: INK.indigo }, String(res.score)));
+  return s;
 }

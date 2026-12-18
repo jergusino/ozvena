@@ -1,5 +1,5 @@
 // Ozvena front end. Plain ES modules, no build step.
-import { stadoScene, jaskynaScene, vlakScene, cardArt, icon } from './scenes.js';
+import { stadoScene, jaskynaScene, vlakScene, cardArt, tileArt, icon } from './scenes.js';
 import { installPatterns } from './motifs.js';
 import { shareImage } from './share-card.js';
 
@@ -118,7 +118,6 @@ function logo() {
   return h('a', { href: '#/', class: 'logo', 'aria-label': 'Ozvena, domov' }, icon('echo'), h('span', { class: 'logo-word' }, 'ozvena', h('i', {}, 'vena'), h('i', {}, 'na')));
 }
 
-const back = () => h('a', { class: 'chip', href: '#/' }, 'Domov');
 const closeBtn = () => h('button', { class: 'close', 'aria-label': 'Zavrieť', onclick: () => go('#/') }, icon('close'));
 function pipEmpty() {
   const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -127,6 +126,37 @@ function pipEmpty() {
   return el;
 }
 
+// ---------------------------------------------------------------- shell
+// Every screen except play: masthead (with the nav on wide screens), content, dock (nav on phones).
+const NAV = [
+  ['home', '#/', 'echo', 'Dnes'],
+  ['board', '#/rebricek', 'podium', 'Rebríček'],
+  ['leagues', '#/partie', 'group', 'Partie'],
+  ['profile', '#/profil', 'person', 'Profil'],
+];
+const navLink = (active) => ([key, href, ic, label]) => h('a', { href, class: active === key ? 'on' : '', 'aria-current': active === key ? 'page' : null }, icon(ic), label);
+
+function shell(active, ...content) {
+  return h(
+    'div',
+    { class: 'shell' },
+    h(
+      'header',
+      { class: 'masthead' },
+      h(
+        'div',
+        { class: 'wrap bar' },
+        logo(),
+        h('nav', { class: 'topnav', 'aria-label': 'Hlavná navigácia' }, NAV.map(navLink(active))),
+        h('div', { class: 'chips' }, me?.streak ? h('span', { class: 'chip', title: 'Dni v rade' }, icon('flame'), String(me.streak)) : null),
+      ),
+    ),
+    h('main', { class: 'wrap page' }, ...content),
+    h('nav', { class: 'dock', 'aria-label': 'Navigácia' }, h('div', { class: 'in' }, NAV.map(navLink(active)))),
+  );
+}
+
+const initial = (nick) => ([...(nick || '?').trim()][0] || '?').toUpperCase();
 function modal(content, { onClose, closable = true } = {}) {
   const wrap = h('div', { class: 'modal-back', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'modal on-paper' }, content));
   const onKey = (e) => e.key === 'Escape' && close();
@@ -293,81 +323,131 @@ async function renderHome() {
   const date = new Intl.DateTimeFormat('sk-SK', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Bratislava' }).format(new Date());
   const anyDone = ORDER.some((m) => t.modes[m].questions.some((q) => q.state === 'done'));
   const allDone = ORDER.every((m) => t.modes[m].questions.every((q) => q.state === 'done'));
-
   const next = ORDER.find((m) => t.modes[m].questions.some((q) => q.state !== 'done'));
-  const cards = ORDER.map((m) => {
-    const qs = t.modes[m].questions;
-    const done = qs.filter((q) => q.state === 'done');
-    const pts = done.reduce((s, q) => s + (q.result?.score || 0), 0);
-    const status = h(
-      'span',
-      { class: 'status' },
-      h('span', { class: 'pips' }, qs.map((q) => h('i', { class: q.state === 'done' ? 'on' : '' }))),
-      done.length === qs.length ? `Hotovo · ${pts} b` : done.length ? `${pts} b` : null,
-      done.length < qs.length && m === next ? h('span', { class: 'go' }, done.length ? 'Ďalej' : 'Hrať', icon('arrow')) : null,
-    );
-    return h(
-      'button',
-      { class: `swatch ${m}${m === next ? ' next' : ''}`, onclick: () => go(`#/hra/${m}`), 'aria-label': `${MODES[m].name}: ${MODES[m].short}` },
-      h('div', { class: 'tag' }, h('h2', {}, MODES[m].name), h('p', {}, MODES[m].short), status),
-      cardArt(m),
-    );
-  });
 
-  const yest = h('div');
-  const page = h(
-    'main',
-    { class: 'page' },
-    h(
-      'div',
-      { class: 'topbar' },
-      logo(),
-      h(
-        'div',
-        { class: 'chips' },
-        me?.streak ? h('span', { class: 'chip', title: 'Dni v rade' }, icon('flame'), String(me.streak)) : null,
-        h('a', { class: 'chip icon', href: '#/rebricek', 'aria-label': 'Rebríček' }, icon('podium')),
-        h('a', { class: 'chip icon', href: '#/profil', 'aria-label': 'Profil' }, icon('person')),
-      ),
-    ),
-    h(
-      'section',
-      { class: 'hero' },
-      h('span', { class: 'kicker' }, date),
-      h('h1', {}, `Hra č. ${t.num}`),
-      h('p', {}, `Tri hry, tri otázky v každej. Nové ${countdown(t.msLeftApprox)}.`),
-    ),
-    h('div', { class: 'modes' }, cards),
+  // today's cloth: one printed square per question
+  const print = h(
+    'div',
+    { class: 'print' },
+    ORDER.map((m) => {
+      const qs = t.modes[m].questions;
+      const done = qs.filter((q) => q.state === 'done');
+      const pts = done.reduce((s, q) => s + (q.result?.score || 0), 0);
+      return h(
+        'a',
+        { class: 'print-row', href: `#/hra/${m}`, 'aria-label': `${MODES[m].name}: ${done.length} z ${qs.length}, ${pts} bodov` },
+        h('div', { class: 'print-head' }, h('span', {}, icon(m), MODES[m].name), h('span', {}, done.length ? `${pts} b` : '')),
+        h('div', { class: 'print-tiles' }, qs.map((q) => tileArt(m, q.state === 'done' ? q.result : null))),
+      );
+    }),
+  );
+  const head = h(
+    'section',
+    { class: 'dayhead' },
+    h('span', { class: 'kicker' }, date),
+    h('h1', {}, `Hra č. ${t.num}`),
+    h('p', { class: 'sub' }, `3 hry, 3 otázky v každej. Nové otázky ${countdown(t.msLeftApprox)}.`),
+  );
+  const cloth = h(
+    'section',
+    { class: 'daycloth', 'aria-label': 'Dnešný vzor' },
+    h('p', { class: 'kicker cloth-title' }, 'Tvoj dnešný vzor'),
+    print,
     anyDone
       ? h(
           'div',
-          { class: 'total' },
-          h('div', {}, h('span', { class: 'kicker' }, allDone ? 'Dnešný výsledok' : 'Zatiaľ dnes'), h('div', { class: 'big' }, fmtNum(t.total), h('small', {}, 'b'))),
-          h('button', { class: 'btn ink', onclick: () => share(t) }, 'Zdieľať'),
+          { class: 'daytotal' },
+          h('div', {}, h('span', { class: 'kicker' }, allDone ? 'Dnešný výsledok' : 'Zatiaľ dnes'), h('div', { class: 'big' }, fmtNum(t.total), h('small', {}, 'bodov'))),
+          h('button', { class: 'btn small', onclick: () => share(t) }, 'Zdieľať'),
         )
-      : null,
-    h('div', { class: 'strip' }),
-    h(
-      'div',
-      { class: 'row' },
-      h('a', { class: 'btn ghost grow', href: '#/partie' }, 'Partie'),
-      h('a', { class: 'btn ghost grow', href: '#/rebricek' }, 'Rebríček'),
-    ),
-    yest,
-    h(
-      'footer',
-      { class: 'links' },
-      h('a', { href: '#/ako' }, 'Ako hrať'),
-      h('a', { href: '#/sukromie' }, 'Súkromie'),
-      h('a', { href: 'https://github.com/jergusino/ozvena', rel: 'noopener' }, 'Zdrojový kód'),
+      : h('p', { class: 'hint' }, 'Každá odpoveď vytlačí jeden štvorec. Na konci dňa máš vzor, ktorý môžeš poslať partii.'),
+  );
+
+  const modes = h(
+    'div',
+    { class: 'modes' },
+    ORDER.map((m) => {
+      const qs = t.modes[m].questions;
+      const done = qs.filter((q) => q.state === 'done');
+      const pts = done.reduce((s, q) => s + (q.result?.score || 0), 0);
+      const finished = done.length === qs.length;
+      const state = finished ? 'done' : m === next ? 'next' : 'later';
+      const status = finished ? 'Hotovo' : done.length ? `${done.length} z ${qs.length}` : `${qs.length} otázky · ${t.modes[m].seconds} s`;
+      return h(
+        'button',
+        { class: `mode ${m} ${state}`, onclick: () => go(`#/hra/${m}`), 'aria-label': `${MODES[m].name}: ${MODES[m].short} ${status}.` },
+        h('span', { class: 'medal' }, cardArt(m)),
+        h(
+          'span',
+          { class: 'mode-text' },
+          h('span', { class: 'mode-name' }, MODES[m].name),
+          h('span', { class: 'mode-rule' }, MODES[m].short),
+          h('span', { class: 'mode-status' }, h('span', { class: 'pips' }, qs.map((q) => h('i', { class: q.state === 'done' ? 'on' : '' }))), status),
+        ),
+        h(
+          'span',
+          { class: 'mode-act' },
+          state === 'next'
+            ? h('span', { class: 'go' }, done.length ? 'Pokračuj' : 'Hrať', icon('arrow'))
+            : finished
+              ? h('span', { class: 'pts' }, String(pts), h('small', {}, 'b'))
+              : h('span', { class: 'later' }, icon('arrow')),
+        ),
+      );
+    }),
+  );
+
+  const yest = h('div');
+  const board = h('div');
+  mount(
+    shell(
+      'home',
+      h(
+        'div',
+        { class: 'home' },
+        head,
+        h('div', { class: 'stack games' }, h('p', { class: 'kicker label' }, allDone ? 'Dnes máš hotovo' : 'Dnešné hry'), modes),
+        cloth,
+        h(
+          'div',
+          { class: 'stack side' },
+          board,
+          yest,
+          h(
+            'footer',
+            { class: 'links' },
+            h('a', { href: '#/ako' }, 'Ako hrať'),
+            h('a', { href: '#/sukromie' }, 'Súkromie'),
+            h('a', { href: 'https://github.com/jergusino/ozvena', rel: 'noopener' }, 'Zdrojový kód'),
+          ),
+        ),
+      ),
     ),
   );
-  mount(page);
   if (!me && !store.flag('welcomed')) {
     store.flag('welcomed', true);
     ensurePlayer().then(() => renderHome()).catch(() => {});
   }
-  // yesterday's echo, loaded after the page is visible
+  // leaderboard preview and yesterday's echo, loaded after the page is visible
+  api('/api/leaderboard?period=day')
+    .then((d) => {
+      if (!d.rows?.length) return;
+      const top = d.rows.slice(0, 5);
+      if (d.mine && !top.some((r) => r.me)) top.push(d.mine);
+      board.appendChild(
+        h(
+          'section',
+          { class: 'card on-paper' },
+          h('div', { class: 'card-head' }, h('h3', {}, 'Rebríček dnes'), h('a', { href: '#/rebricek' }, 'Celý rebríček')),
+          h(
+            'ol',
+            { class: 'mini-lb' },
+            top.map((r) => h('li', { class: r.me ? 'me' : '' }, h('span', { class: 'rank' }, String(r.rank)), h('span', { class: 'nick' }, r.nick), h('span', { class: 'pts' }, fmtNum(r.total)))),
+          ),
+        ),
+      );
+    })
+    .catch(() => {});
   api('/api/yesterday')
     .then((y) => {
       if (!y.questions?.length) return;
@@ -417,27 +497,16 @@ async function renderPlay(mode) {
   if (idx < 0) return renderModeSummary(mode, t);
   const q = qs[idx];
 
-  const sceneBox = h('div', { class: 'scene' });
+  const sceneBox = h('div', { class: 'stage' });
   let scene = SCENES[mode]();
   sceneBox.appendChild(scene.el);
-  const box = h('div', { class: 'qbox on-paper' });
+  const box = h('div', { class: 'qbox on-paper sheet' });
   const progress = h(
     'div',
     { class: 'progress', 'aria-label': `Otázka ${idx + 1} z ${qs.length}` },
     qs.map((x, i) => (x.state === 'done' ? icon('flower') : i === idx ? icon('echo') : pipEmpty())),
   );
-  const screen = h(
-    'main',
-    { class: `play ${mode}` },
-    sceneBox,
-    h(
-      'div',
-      { class: 'play-ui' },
-      h('div', { class: 'play-top' }, closeBtn(), h('span', { class: 'title' }, icon(mode), MODES[mode].name), progress),
-      box,
-    ),
-  );
-  mount(screen);
+  mount(playFrame(mode, progress, sceneBox, box));
 
   const showIntro = () => {
     box.replaceChildren(
@@ -552,9 +621,9 @@ async function renderPlay(mode) {
   }
 
   async function showResult(res) {
-    box.style.display = 'none';
+    box.classList.add('waiting');
     await scene.play(res);
-    box.style.display = '';
+    box.classList.remove('waiting');
     const last = idx === qs.length - 1;
     const extra = [];
     if (mode === 'stado' && res.top?.length) {
@@ -655,61 +724,83 @@ async function renderModeSummary(mode, t) {
   const sum = qs.reduce((s, q) => s + (q.result?.score || 0), 0);
   const next = ORDER.find((m) => t.modes[m].questions.some((q) => q.state !== 'done'));
   const scene = SCENES[mode](qs[0]?.result?.target);
-  const sceneBox = h('div', { class: 'scene' }, scene.el);
   const best = qs.filter((q) => q.result).sort((a, b) => b.result.score - a.result.score)[0];
   mount(
-    h(
-      'main',
-      { class: `play ${mode}` },
-      sceneBox,
+    playFrame(
+      mode,
+      h('span', { class: 'progress', 'aria-hidden': 'true' }, qs.map(() => icon('flower'))),
+      h('div', { class: 'stage' }, scene.el),
       h(
         'div',
-        { class: 'play-ui' },
-        h('div', { class: 'play-top' }, closeBtn(), h('span', { class: 'title' }, icon(mode), MODES[mode].name), h('span')),
+        { class: 'qbox on-paper sheet' },
+        h('span', { class: 'kicker' }, `${MODES[mode].name} · hotovo`),
+        h('p', { class: 'prompt' }, `${sum} ${plural(sum, 'bod', 'body', 'bodov')}`),
+        h('div', { class: 'sum-tiles' }, qs.map((q) => tileArt(mode, q.result))),
         h(
           'div',
-          { class: 'qbox on-paper' },
-          h('span', { class: 'kicker' }, 'Hotovo'),
-          h('p', { class: 'prompt' }, `${sum} bodov`),
-          h(
-            'div',
-            { class: 'sum-list' },
-            qs.map((q, i) =>
-              h(
-                'div',
-                { class: 'item' },
-                h('span', {}, `${i + 1}. ${q.result?.valid ? q.result.canonical : q.result?.raw || '—'}`),
-                h('span', {}, h('span', { class: 'small muted' }, (q.result?.tier?.label || '') + ' '), h('b', {}, String(q.result?.score ?? 0))),
-              ),
+          { class: 'sum-list' },
+          qs.map((q, i) =>
+            h(
+              'div',
+              { class: 'item' },
+              h('span', {}, `${i + 1}. ${q.result?.valid ? q.result.canonical : q.result?.raw || '—'}`),
+              h('span', {}, h('span', { class: 'small muted' }, (q.result?.tier?.label || '') + ' '), h('b', {}, String(q.result?.score ?? 0))),
             ),
           ),
-          next ? h('button', { class: 'btn ink block', onclick: () => go(`#/hra/${next}`) }, `Ďalej: ${MODES[next].name}`) : h('button', { class: 'btn ink block', onclick: () => share(t) }, 'Zdieľať výsledok'),
-          h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn ghost grow', onclick: () => share(t) }, 'Zdieľať'), h('a', { class: 'btn ghost grow', href: '#/rebricek' }, 'Rebríček')),
         ),
+        next ? h('button', { class: 'btn ink block', onclick: () => go(`#/hra/${next}`) }, `Ďalej: ${MODES[next].name}`) : h('button', { class: 'btn ink block', onclick: () => share(t) }, 'Zdieľať dnešný vzor'),
+        h('div', { class: 'row', style: 'margin-top:10px' }, h('a', { class: 'btn ghost small grow', href: '#/' }, 'Domov'), h('a', { class: 'btn ghost small grow', href: '#/rebricek' }, 'Rebríček')),
       ),
     ),
   );
   if (best?.result) scene.play(best.result);
 }
 
+/** Play layout: a bar with close, title and progress; the stage (scene) and the sheet. */
+function playFrame(mode, progress, stage, sheet) {
+  return h(
+    'div',
+    { class: `play ${mode}` },
+    h('header', { class: 'play-bar' }, h('div', { class: 'wrap' }, closeBtn(), h('span', { class: 'title' }, icon(mode), MODES[mode].name), progress)),
+    h('main', { class: 'play-body' }, h('div', { class: 'wrap' }, h('div', { class: 'frame' }, stage), sheet)),
+  );
+}
+
 // ---------------------------------------------------------------- leaderboard
+const EYE_NOTE = 'Oko = počas otázky odišiel z hry (iná karta alebo appka). Dá sa to mať aj nevinne, ale partia to vidí.';
 async function renderBoard(params) {
-  if (!me) await loadMe();
+  await loadMe();
   const period = params.get('obdobie') === 'tyzden' ? 'week' : 'day';
   const league = params.get('partia') || '';
-  const list = h('div', {}, h('p', { class: 'muted' }, 'Načítavam…'));
-  const tab = (label, p, l) =>
-    h('a', { class: `tab ${period === p && league === l ? 'on' : ''}`, href: `#/rebricek?obdobie=${p === 'week' ? 'tyzden' : 'dnes'}${l ? '&partia=' + l : ''}` }, label);
+  const href = (p, l) => `#/rebricek?obdobie=${p === 'week' ? 'tyzden' : 'dnes'}${l ? '&partia=' + l : ''}`;
+  const tab = (label, p) => h('a', { class: `tab ${period === p ? 'on' : ''}`, href: href(p, league), 'aria-current': period === p ? 'true' : null }, label);
+  const pick = (label, l, ic) => h('a', { class: league === l ? 'on' : '', href: href(period, l), 'aria-current': league === l ? 'true' : null }, ic ? icon(ic) : null, label);
+  const leagues = me?.leagues || [];
+  const current = leagues.find((l) => l.id === league);
+  const list = h('div', { class: 'card on-paper' }, h('p', { class: 'muted' }, 'Načítavam…'));
   mount(
-    h(
-      'main',
-      { class: 'page' },
-      h('div', { class: 'topbar' }, logo(), back()),
-      h('h1', { class: 'section-title' }, 'Rebríček'),
-      h('div', { class: 'tabs' }, tab('Dnes', 'day', league), tab('Tento týždeň', 'week', league)),
-      h('div', { class: 'tabs' }, tab('Všetci', period, ''), (me?.leagues || []).map((l) => tab(l.name, period, l.id))),
-      list,
-      h('p', { class: 'small muted', style: 'margin-top:16px;display:flex;gap:8px;align-items:flex-start' }, h('span', { style: 'width:22px;flex:none;margin-top:3px' }, icon('eye')), 'Oko = počas otázky odišiel z hry (iná karta alebo appka). Dá sa to mať aj nevinne, ale partia to vidí.'),
+    shell(
+      'board',
+      h(
+        'div',
+        { class: 'split' },
+        h(
+          'aside',
+          { class: 'stack sticky' },
+          h('h1', { class: 'section-title' }, 'Rebríček'),
+          h('div', { class: 'tabs', role: 'tablist' }, tab('Dnes', 'day'), tab('Tento týždeň', 'week')),
+          h('p', { class: 'kicker label desk-only' }, 'Kto'),
+          h('div', { class: 'picker' }, pick('Všetci hráči', '', 'echo'), leagues.map((l) => pick(l.name, l.id, 'group')), h('a', { href: '#/partie' }, '+ Partia')),
+          h('p', { class: 'side-note desk-only' }, icon('eye'), EYE_NOTE),
+        ),
+        h(
+          'section',
+          { class: 'stack' },
+          h('p', { class: 'kicker label' }, `${current ? current.name : 'Všetci hráči'} · ${period === 'week' ? 'tento týždeň' : 'dnes'}`),
+          list,
+          h('p', { class: 'side-note mob-only' }, icon('eye'), EYE_NOTE),
+        ),
+      ),
     ),
   );
   try {
@@ -717,19 +808,21 @@ async function renderBoard(params) {
     if (league) qs.set('league', league);
     const data = await api('/api/leaderboard?' + qs);
     if (!data.rows.length) {
-      list.replaceChildren(h('div', { class: 'empty' }, period === 'day' ? 'Dnes ešte nikto nehral. Buď prvý!' : 'Tento týždeň zatiaľ prázdno.'));
+      list.replaceChildren(h('div', { class: 'empty' }, icon('podium'), period === 'day' ? 'Dnes ešte nikto nehral. Buď prvý!' : 'Tento týždeň zatiaľ prázdno.'));
       return;
     }
     const row = (r) =>
       h(
         'li',
         { class: r.me ? 'me' : '' },
-        h('span', { class: 'rank' }, r.rank === 1 ? icon('flower', { label: '1.', cloth: r.me ? 'var(--resist)' : 'var(--indigo)' }) : String(r.rank)),
-        h('span', { class: 'nick' }, r.nick, r.blurred ? icon('eye', { label: 'odišiel z hry', cloth: r.me ? 'var(--resist)' : 'var(--indigo)' }) : '', period === 'week' ? h('span', { class: 'small muted' }, ` · ${r.days} ${plural(r.days, 'deň', 'dni', 'dní')}`) : ''),
+        h('span', { class: 'rank' }, r.rank === 1 ? icon('flower', { label: '1.', cloth: r.me ? 'var(--indigo)' : 'var(--resist)' }) : String(r.rank)),
+        h('span', { class: 'nick' }, r.nick, r.blurred ? icon('eye', { label: 'odišiel z hry', cloth: r.me ? 'var(--indigo)' : 'var(--resist)' }) : '', period === 'week' ? h('span', { class: 'small muted', style: 'font-weight:400' }, ` · ${r.days} ${plural(r.days, 'deň', 'dni', 'dní')}`) : ''),
         h('span', { class: 'pts' }, fmtNum(r.total)),
       );
     list.replaceChildren(
-      ...[h('ol', { class: 'lb' }, data.rows.map(row)), data.mine && data.mine.rank > 50 ? h('ol', { class: 'lb', style: 'margin-top:10px' }, row(data.mine)) : null].filter(Boolean),
+      h('div', { class: 'lb-head kicker' }, h('span', { class: 'center' }, '#'), h('span', {}, 'Hráč'), h('span', {}, 'Body')),
+      h('ol', { class: 'lb' }, data.rows.map(row)),
+      ...(data.mine && data.mine.rank > 50 ? [h('ol', { class: 'lb', style: 'margin-top:10px' }, row(data.mine))] : []),
     );
   } catch (e) {
     list.replaceChildren(h('div', { class: 'empty' }, e.message));
@@ -760,79 +853,91 @@ async function renderLeagues() {
   const nameIn = h('input', { class: 'input', maxlength: 30, placeholder: 'napr. Spolubývajúci', 'aria-label': 'Názov partie' });
   const codeIn = h('input', { class: 'input', maxlength: 6, placeholder: 'KÓD', 'aria-label': 'Kód partie', style: 'text-transform:uppercase' });
   mount(
-    h(
-      'main',
-      { class: 'page' },
-      h('div', { class: 'topbar' }, logo(), back()),
-      h('h1', { class: 'section-title' }, 'Partie'),
-      h('p', { class: 'muted' }, 'Súkromný rebríček s kamošmi. Pošli im odkaz, pridajú sa jedným ťuknutím.'),
-      me.leagues.length
-        ? me.leagues.map((l) =>
-            h(
-              'section',
-              { class: 'card on-paper' },
-              h('h3', {}, l.name),
-              h('p', { class: 'small muted', style: 'margin:0 0 12px' }, `${l.members} ${plural(l.members, 'hráč', 'hráči', 'hráčov')} · kód `, h('span', { class: 'code' }, l.id)),
-              h(
-                'div',
-                { class: 'row' },
-                h('button', { class: 'btn small ink', onclick: () => shareInvite(l) }, 'Pozvať'),
-                h('a', { class: 'btn small ghost', href: `#/rebricek?partia=${l.id}` }, 'Rebríček'),
+    shell(
+      'leagues',
+      h(
+        'div',
+        { class: 'split wide-side' },
+        h(
+          'section',
+          { class: 'stack' },
+          h('div', {}, h('h1', { class: 'section-title' }, 'Partie'), h('p', { class: 'lead' }, 'Súkromný rebríček s kamošmi. Pošli im odkaz, pridajú sa jedným ťuknutím.')),
+          h('p', { class: 'kicker label' }, me.leagues.length ? `Tvoje partie · ${me.leagues.length}` : 'Tvoje partie'),
+          me.leagues.length
+            ? me.leagues.map((l) =>
                 h(
-                  'button',
-                  {
-                    class: 'linkbtn',
-                    onclick: async () => {
-                      if (!confirm(`Odísť z partie ${l.name}?`)) return;
-                      await api('/api/leagues/leave', { method: 'POST', body: { code: l.id } });
-                      renderLeagues();
-                    },
-                  },
-                  'Odísť',
+                  'section',
+                  { class: 'card on-paper stitched' },
+                  h('h3', {}, l.name),
+                  h('p', { class: 'small muted', style: 'margin:0 0 14px' }, `${l.members} ${plural(l.members, 'hráč', 'hráči', 'hráčov')} · kód `, h('span', { class: 'code' }, l.id)),
+                  h(
+                    'div',
+                    { class: 'row' },
+                    h('button', { class: 'btn small ink', onclick: () => shareInvite(l) }, 'Pozvať'),
+                    h('a', { class: 'btn small ghost', href: `#/rebricek?partia=${l.id}` }, 'Rebríček'),
+                    h(
+                      'button',
+                      {
+                        class: 'linkbtn',
+                        onclick: async () => {
+                          if (!confirm(`Odísť z partie ${l.name}?`)) return;
+                          await api('/api/leagues/leave', { method: 'POST', body: { code: l.id } });
+                          renderLeagues();
+                        },
+                      },
+                      'Odísť',
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          )
-        : h('div', { class: 'empty' }, 'Zatiaľ nie si v žiadnej partii.'),
-      h(
-        'section',
-        { class: 'card on-paper' },
-        h('h3', {}, 'Nová partia'),
-        h(
-          'form',
-          {
-            class: 'row',
-            onsubmit: async (e) => {
-              e.preventDefault();
-              try {
-                const l = await api('/api/leagues', { method: 'POST', body: { name: nameIn.value } });
-                await loadMe();
-                toast(`Partia ${l.name} je hotová.`);
-                renderLeagues();
-              } catch (ex) {
-                toast(ex.message);
-              }
-            },
-          },
-          h('div', { class: 'grow' }, nameIn),
-          h('button', { class: 'btn ink', type: 'submit' }, 'Vytvoriť'),
+              )
+            : h('div', { class: 'empty' }, icon('group'), 'Zatiaľ nie si v žiadnej partii.', h('span', { class: 'small' }, 'Založ si ju alebo sa pridaj kódom.')),
         ),
-      ),
-      h(
-        'section',
-        { class: 'card on-paper' },
-        h('h3', {}, 'Mám kód'),
         h(
-          'form',
-          {
-            class: 'row',
-            onsubmit: (e) => {
-              e.preventDefault();
-              if (codeIn.value.trim().length === 6) go(`#/partia/${codeIn.value.trim().toUpperCase()}`);
-            },
-          },
-          h('div', { class: 'grow' }, codeIn),
-          h('button', { class: 'btn ink', type: 'submit' }, 'Pridať sa'),
+          'aside',
+          { class: 'stack sticky' },
+          h(
+            'section',
+            { class: 'card on-paper' },
+            h('h3', {}, 'Nová partia'),
+            h('p', { class: 'small muted' }, 'Vymysli názov, potom pošli odkaz.'),
+            h(
+              'form',
+              {
+                class: 'row',
+                onsubmit: async (e) => {
+                  e.preventDefault();
+                  try {
+                    const l = await api('/api/leagues', { method: 'POST', body: { name: nameIn.value } });
+                    await loadMe();
+                    toast(`Partia ${l.name} je hotová.`);
+                    renderLeagues();
+                  } catch (ex) {
+                    toast(ex.message);
+                  }
+                },
+              },
+              h('div', { class: 'grow' }, nameIn),
+              h('button', { class: 'btn ink', type: 'submit' }, 'Založiť'),
+            ),
+          ),
+          h(
+            'section',
+            { class: 'card on-paper' },
+            h('h3', {}, 'Mám kód'),
+            h('p', { class: 'small muted' }, 'Šesť znakov od kamoša.'),
+            h(
+              'form',
+              {
+                class: 'row',
+                onsubmit: (e) => {
+                  e.preventDefault();
+                  if (codeIn.value.trim().length === 6) go(`#/partia/${codeIn.value.trim().toUpperCase()}`);
+                },
+              },
+              h('div', { class: 'grow' }, codeIn),
+              h('button', { class: 'btn ghost', type: 'submit' }, 'Pridať sa'),
+            ),
+          ),
         ),
       ),
     ),
@@ -858,33 +963,35 @@ async function renderJoin(code) {
     return go('#/partie');
   }
   mount(
-    h(
-      'main',
-      { class: 'page' },
-      h('div', { class: 'topbar' }, logo()),
+    shell(
+      null,
       h(
-        'section',
-        { class: 'card center on-paper' },
-        h('p', { class: 'kicker' }, 'Pozvánka'),
-        h('h1', { class: 'section-title' }, info.name),
-        h('p', { class: 'muted' }, `${info.members} ${plural(info.members, 'hráč', 'hráči', 'hráčov')} už hrá.`),
+        'div',
+        { class: 'narrow', style: 'margin:0 auto;max-width:520px' },
         h(
-          'button',
-          {
-            class: 'btn ink block',
-            onclick: async () => {
-              try {
-                await ensurePlayer();
-                await api('/api/leagues/join', { method: 'POST', body: { code: info.id } });
-                await loadMe();
-                toast(`Si v partii ${info.name}!`);
-                go('#/');
-              } catch (e) {
-                if (e.message !== 'cancel') toast(e.message);
-              }
+          'section',
+          { class: 'card on-paper stitched center', style: 'padding:36px 26px 30px' },
+          h('p', { class: 'kicker' }, 'Pozvánka do partie'),
+          h('h1', { class: 'section-title' }, info.name),
+          h('p', { class: 'muted' }, `${info.members} ${plural(info.members, 'hráč', 'hráči', 'hráčov')} už hrá. Spolu budete mať vlastný rebríček.`),
+          h(
+            'button',
+            {
+              class: 'btn ink block',
+              onclick: async () => {
+                try {
+                  await ensurePlayer();
+                  await api('/api/leagues/join', { method: 'POST', body: { code: info.id } });
+                  await loadMe();
+                  toast(`Si v partii ${info.name}!`);
+                  go('#/');
+                } catch (e) {
+                  if (e.message !== 'cancel') toast(e.message);
+                }
+              },
             },
-          },
-          'Pridať sa',
+            'Pridať sa',
+          ),
         ),
       ),
     ),
@@ -894,86 +1001,115 @@ async function renderJoin(code) {
 // ---------------------------------------------------------------- profile
 async function renderProfile() {
   await loadMe();
-  const page = h('main', { class: 'page' }, h('div', { class: 'topbar' }, logo(), back()));
-  page.appendChild(h('h1', { class: 'section-title' }, 'Profil'));
   if (!me) {
-    page.appendChild(h('div', { class: 'card on-paper' }, h('p', {}, 'Ešte nemáš profil.'), h('button', { class: 'btn ink', onclick: () => ensurePlayer().then(renderProfile).catch(() => {}) }, 'Vytvoriť')));
-    page.appendChild(transferIn());
-    return mount(page);
+    return mount(
+      shell(
+        'profile',
+        h(
+          'div',
+          { class: 'split' },
+          h('section', { class: 'card on-paper idcard' }, h('div', { class: 'stampmark' }, '?'), h('h2', {}, 'Ešte nemáš profil'), h('button', { class: 'btn ink block', onclick: () => ensurePlayer().then(renderProfile).catch(() => {}) }, 'Vytvoriť profil')),
+          h('div', { class: 'stack' }, transferIn()),
+        ),
+      ),
+    );
   }
   const nickIn = h('input', { class: 'input', maxlength: 20, value: me.nick, 'aria-label': 'Prezývka' });
   const secretBox = h('div', { class: 'secret' }, '••••••••••••••••');
-  page.append(
-    h(
-      'section',
-      { class: 'card on-paper' },
-      h('h3', {}, me.nick),
-      h('p', { class: 'muted', style: 'margin:0' }, `Séria: ${me.streak} ${plural(me.streak, 'deň', 'dni', 'dní')} v rade · najviac ${me.bestStreak}`),
-    ),
-    h(
-      'section',
-      { class: 'card on-paper' },
-      h('h3', {}, 'Prezývka'),
-      h(
-        'form',
-        {
-          class: 'row',
-          onsubmit: async (e) => {
-            e.preventDefault();
-            try {
-              await api('/api/me', { method: 'PATCH', body: { nick: nickIn.value } });
-              toast('Uložené.');
-              renderProfile();
-            } catch (ex) {
-              toast(ex.message);
-            }
-          },
-        },
-        h('div', { class: 'grow' }, nickIn),
-        h('button', { class: 'btn ink', type: 'submit' }, 'Uložiť'),
-      ),
-    ),
-    h(
-      'section',
-      { class: 'card on-paper' },
-      h('h3', {}, 'Kód na prenos'),
-      h('p', { class: 'small muted' }, 'Tento kód je tvoj účet. S ním si otvoríš svoje skóre na inom zariadení. Nikomu ho neposielaj.'),
-      secretBox,
+  mount(
+    shell(
+      'profile',
       h(
         'div',
-        { class: 'row', style: 'margin-top:10px' },
-        h('button', { class: 'btn small ghost', onclick: () => (secretBox.textContent = store.secret) }, 'Ukázať'),
-        h('button', { class: 'btn small ghost', onclick: () => copy(store.secret, 'Kód skopírovaný. Ulož si ho bezpečne.') }, 'Kopírovať'),
-      ),
-    ),
-    transferIn(),
-    h(
-      'section',
-      { class: 'card on-paper' },
-      h('h3', {}, 'Vymazať moje dáta'),
-      h('p', { class: 'small muted' }, 'Zmaže prezývku, všetky tvoje odpovede, skóre a partie, ktoré si založil. Nedá sa vrátiť.'),
-      h(
-        'button',
-        {
-          class: 'btn small ghost',
-          onclick: async () => {
-            if (!confirm('Naozaj zmazať všetko?')) return;
-            try {
-              await api('/api/me', { method: 'DELETE' });
-              store.secret = null;
-              me = null;
-              toast('Zmazané.');
-              go('#/');
-            } catch (e) {
-              toast(e.message);
-            }
-          },
-        },
-        'Vymazať všetko',
+        { class: 'split' },
+        h(
+          'aside',
+          { class: 'stack sticky' },
+          h(
+            'section',
+            { class: 'card on-paper stitched idcard' },
+            h('div', { class: 'stampmark', 'aria-hidden': 'true' }, initial(me.nick)),
+            h('h2', {}, me.nick),
+            h(
+              'div',
+              { class: 'stats' },
+              h('div', {}, h('b', {}, String(me.streak)), h('span', {}, `${plural(me.streak, 'deň', 'dni', 'dní')} v rade`)),
+              h('div', {}, h('b', {}, String(me.bestStreak)), h('span', {}, 'najdlhšia séria')),
+            ),
+          ),
+          h('a', { class: 'btn ghost block', href: '#/partie' }, icon('group'), me.leagues?.length ? `Partie (${me.leagues.length})` : 'Partie'),
+        ),
+        h(
+          'div',
+          { class: 'stack' },
+          h('p', { class: 'kicker label' }, 'Nastavenia'),
+          h(
+            'section',
+            { class: 'card on-paper' },
+            h('h3', {}, 'Prezývka'),
+            h('p', { class: 'small muted' }, 'Tak ťa uvidia ostatní v rebríčku. Nepíš skutočné meno.'),
+            h(
+              'form',
+              {
+                class: 'row',
+                onsubmit: async (e) => {
+                  e.preventDefault();
+                  try {
+                    await api('/api/me', { method: 'PATCH', body: { nick: nickIn.value } });
+                    toast('Uložené.');
+                    renderProfile();
+                  } catch (ex) {
+                    toast(ex.message);
+                  }
+                },
+              },
+              h('div', { class: 'grow' }, nickIn),
+              h('button', { class: 'btn ink', type: 'submit' }, 'Uložiť'),
+            ),
+          ),
+          h(
+            'section',
+            { class: 'card on-paper' },
+            h('h3', {}, 'Kód na prenos'),
+            h('p', { class: 'small muted' }, 'Tento kód je tvoj účet. S ním si otvoríš svoje skóre na inom zariadení. Nikomu ho neposielaj.'),
+            secretBox,
+            h(
+              'div',
+              { class: 'row', style: 'margin-top:10px' },
+              h('button', { class: 'btn small ghost', onclick: () => (secretBox.textContent = store.secret) }, 'Ukázať'),
+              h('button', { class: 'btn small ghost', onclick: () => copy(store.secret, 'Kód skopírovaný. Ulož si ho bezpečne.') }, 'Kopírovať'),
+            ),
+          ),
+          transferIn(),
+          h(
+            'section',
+            { class: 'card alert' },
+            h('h3', {}, 'Vymazať moje dáta'),
+            h('p', { class: 'small muted' }, 'Zmaže prezývku, všetky tvoje odpovede, skóre a partie, ktoré si založil. Nedá sa vrátiť.'),
+            h(
+              'button',
+              {
+                class: 'btn small ghost',
+                onclick: async () => {
+                  if (!confirm('Naozaj zmazať všetko?')) return;
+                  try {
+                    await api('/api/me', { method: 'DELETE' });
+                    store.secret = null;
+                    me = null;
+                    toast('Zmazané.');
+                    go('#/');
+                  } catch (e) {
+                    toast(e.message);
+                  }
+                },
+              },
+              'Vymazať všetko',
+            ),
+          ),
+        ),
       ),
     ),
   );
-  mount(page);
 }
 
 function transferIn() {
@@ -982,6 +1118,7 @@ function transferIn() {
     'section',
     { class: 'card on-paper' },
     h('h3', {}, 'Mám kód z iného zariadenia'),
+    h('p', { class: 'small muted' }, 'Prenesie sem tvoj profil a skóre.'),
     h(
       'form',
       {
@@ -1002,7 +1139,7 @@ function transferIn() {
         },
       },
       h('div', { class: 'grow' }, input),
-      h('button', { class: 'btn ink', type: 'submit' }, 'Prihlásiť'),
+      h('button', { class: 'btn ghost', type: 'submit' }, 'Prihlásiť'),
     ),
   );
 }
@@ -1010,12 +1147,14 @@ function transferIn() {
 // ---------------------------------------------------------------- static pages
 function textPage(title, blocks) {
   mount(
-    h(
-      'main',
-      { class: 'page' },
-      h('div', { class: 'topbar' }, logo(), back()),
-      h('h1', { class: 'section-title' }, title),
-      blocks.map(([t, ...ps]) => h('section', { class: 'card on-paper' }, h('h3', {}, t), ps.map((p) => h('p', { class: 'muted' }, p)))),
+    shell(
+      null,
+      h(
+        'div',
+        { class: 'narrow', style: 'margin:0 auto' },
+        h('h1', { class: 'section-title' }, title),
+        h('div', { class: 'prose' }, blocks.map(([t, ...ps]) => h('section', { class: 'card on-paper' }, h('h3', {}, t), ps.map((p) => h('p', { class: 'muted' }, p))))),
+      ),
     ),
   );
 }
@@ -1072,7 +1211,7 @@ async function route() {
     if (parts[0] === 'sukromie') return renderPrivacy();
     return await renderHome();
   } catch (e) {
-    mount(h('main', { class: 'page' }, h('div', { class: 'topbar' }, logo()), h('div', { class: 'empty' }, e.message || 'Niečo sa pokazilo.', h('br'), h('a', { href: '#/' }, 'Domov'))));
+    mount(shell(null, h('div', { class: 'empty' }, e.message || 'Niečo sa pokazilo.', h('a', { class: 'btn ghost small', href: '#/' }, 'Domov'))));
   }
 }
 

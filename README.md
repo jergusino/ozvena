@@ -50,6 +50,14 @@ All models are open-weight and run on the Cloudflare free tier. No paid API keys
 
 Ozvena is printed like **modrotlač**, the Slovak indigo blueprint cloth on the UNESCO heritage list. Two inks only: white resist on indigo. Every picture is a stamp from `public/motifs.js` (flower, sheep, wolf, sun-lantern, locomotive, house), slightly chewed by an ink filter. Cards are pinked or hand-pressed, outlines are stitches, motion is stepped like a print run. The Jaskyňa cave is a dye vat: every chamber is one more dip, so rarer answers sink into darker indigo.
 
+The day itself is a print: the home screen shows a 3×3 swatch, one stamped square per answer, filling in as you play.
+
+Layout adapts instead of stretching:
+
+- **Phones:** one column, navigation in a stitched dock at the bottom. In a game the scene is the backdrop and the question sheet sits at the bottom.
+- **Tablets:** the same, with the day print laid out in rows.
+- **Wide screens (900 px and up):** navigation moves into the masthead and pages split into two columns (the day print beside the games, filters beside the leaderboard, your card beside the settings). In a game the scene hangs as a framed cloth panel showing the whole picture, with the question sheet beside it.
+
 Sharing makes a 1080×1350 picture (`public/share-card.js`): your day as a printed swatch, drawn from your scores, ready for Instagram stories.
 
 ## Stack
