@@ -112,7 +112,7 @@ export function stadoScene() {
         return wait(700);
       }
       const dist = ((100 - res.score) / 100) * 240;
-      const target = center.x - 52 - dist;
+      const target = Math.max(52, center.x - 52 - dist);
       youInner.classList.add('sheep-bob');
       await tween(-70, target, 1600, (x) => you.setAttribute('transform', `translate(${x} ${SHEEP_Y})`));
       youInner.classList.remove('sheep-bob');
@@ -311,11 +311,11 @@ export function vlakScene(target) {
       }
       const span = Math.max(8, Math.abs(res.year - res.target) * 1.25, 12);
       const pxPerYear = 200 / span;
-      const xOf = (year) => Math.max(14, Math.min(390, stationFront + (year - res.target) * pxPerYear));
+      const xOf = (year) => Math.max(30, Math.min(372, stationFront + (year - res.target) * pxPerYear));
       const step = span > 120 ? 50 : span > 50 ? 20 : span > 20 ? 10 : 5;
       for (let y = Math.ceil((res.target - span * 1.4) / step) * step; y <= res.target + span * 0.6; y += step) {
         const x = xOf(y);
-        if (x <= 14 || x >= 390) continue;
+        if (x <= 34 || x >= 366) continue;
         ticks.appendChild(svg('path', { d: rect(x - 1, TRACK_Y + 24, 2, 8), fill: INK.resist, opacity: 0.7 }));
         const t = svg('text', { x, y: TRACK_Y + 46, 'text-anchor': 'middle', opacity: 0.75 });
         t.textContent = y;

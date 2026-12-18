@@ -47,9 +47,11 @@ export function caveScore(share, top, { treasure = false, tricky = false } = {})
 }
 
 /** Vlak: exponential decay by years of delay. */
-export function vlakScore(year, target, tau) {
+/** Vlak: one rule for every question, so it can be explained in one line: -5 points per year off. */
+export const VLAK_POINTS_PER_YEAR = 5;
+export function vlakScore(year, target) {
   const d = Math.abs(year - target);
-  return clamp(Math.round(100 * Math.exp(-d / Math.max(0.5, tau))), 0, 100);
+  return clamp(100 - VLAK_POINTS_PER_YEAR * d, 0, 100);
 }
 
 export function herdTier(score, valid = true) {
@@ -61,9 +63,9 @@ export function herdTier(score, valid = true) {
 }
 
 export function caveTier(score, valid = true, tricky = false) {
-  if (!valid) return { key: 'zaval', label: 'Závál', note: 'Táto chodba nikam nevedie.' };
+  if (!valid) return { key: 'zaval', label: 'Zával', note: 'Táto chodba nikam nevedie.' };
   if (tricky) return { key: 'chytrak', label: 'Chytrák', note: 'Technicky áno. Jaskyňa sa nesmeje.' };
-  if (score >= 100) return { key: 'poklad', label: 'Poklad', note: 'Našiel si skrytý poklad!' };
+  if (score >= 100) return { key: 'poklad', label: 'Poklad', note: 'Skrytý poklad je tvoj!' };
   if (score >= 85) return { key: 'dracia', label: 'Dračia sieň', note: 'Sem sa dostane málokto.' };
   if (score >= 65) return { key: 'ladovy', label: 'Ľadový dóm', note: 'Riadna hĺbka.' };
   if (score >= 45) return { key: 'rieka', label: 'Podzemná rieka', note: 'Už je tu tma.' };

@@ -1,8 +1,10 @@
 // All AI calls go through here. Models are open-weight, run on Cloudflare Workers AI (free tier).
 import { extractJson, clamp, cleanText, utcDay } from './util.js';
 
-export const MODEL_SMART = '@cf/openai/gpt-oss-120b';
-export const MODEL_FAST = '@cf/openai/gpt-oss-20b';
+export const MODEL_SMART = '@cf/openai/gpt-oss-120b'; // nightly question writing: slow, careful
+export const MODEL_FAST = '@cf/openai/gpt-oss-20b'; // live judge: ~1 s, measured 19/20 on a Slovak test set
+/** Hard cap on one live check, so the answer never waits on the AI for long. */
+export const JUDGE_BUDGET_MS = 5000;
 
 /** Neurons per UTC day we allow ourselves. Free tier is 10 000. */
 function budget(env) {
@@ -64,27 +66,33 @@ Vráť IBA JSON: {"en":string,"valid":bool,"canonical":string,"pop":number,"tric
  * Ask the AI whether a guess fits a question. Returns null if AI is unavailable
  * (budget spent, timeout, broken output) so the caller can fall back.
  */
-export async function judgeAnswer(env, question, raw, references) {
+export async function judgeAnswer(env, question, raw, references, { budgetMs = JUDGE_BUDGET_MS } = {}) {
   if (env.MOCK_AI === '1') {
     // Offline dev: accept anything that looks like a word, reject "xyz".
+    const ms = Number(env.MOCK_AI_DELAY_MS || 0);
+    if (ms) await new Promise((r) => setTimeout(r, Math.random() * ms));
+    if (/pomaly/i.test(raw) && budgetMs <= JUDGE_BUDGET_MS) return null; // "slow" word: an AI timeout, fine on the long final check
     const ok = raw.length >= 3 && !/xyz/i.test(raw);
     return { valid: ok, canonical: raw, pop: 1, tricky: /paradajk/i.test(raw), year: question.mode === 'vlak' ? 2000 : null, model: 'mock' };
   }
   const used = await aiUsedToday(env).catch(() => 0);
   const max = budget(env);
   if (used >= max) return null;
-  const models = used < max * 0.65 ? [MODEL_SMART, MODEL_FAST] : [MODEL_FAST];
   const payload = JSON.stringify({
     otazka: question.mode === 'vlak' ? `${question.prompt} (pýtame sa na rok)` : question.prompt,
     referencie: references,
     odpoved_hraca: raw,
   });
-  for (const model of models) {
+  // One fast model, a hard time cap, and a second try only if the first one broke quickly.
+  const t0 = Date.now();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const left = budgetMs - (Date.now() - t0);
+    if (left < 1200) break;
     try {
-      const { text } = await runModel(env, model, JUDGE_SYSTEM, payload, {
+      const { text } = await runModel(env, MODEL_FAST, JUDGE_SYSTEM, payload, {
         effort: 'low',
         maxTokens: 500,
-        timeoutMs: model === MODEL_SMART ? 7000 : 5000,
+        timeoutMs: left,
       });
       const j = extractJson(text);
       if (!j || typeof j.valid !== 'boolean') continue;
@@ -95,10 +103,10 @@ export async function judgeAnswer(env, question, raw, references) {
         pop: clamp(Number(j.pop) || 0, 0, 100),
         tricky: j.tricky === true,
         year: Number.isFinite(year) ? year : null,
-        model,
+        model: MODEL_FAST,
       };
     } catch {
-      // try the next model
+      // timed out or failed: try once more if there is time
     }
   }
   return null;

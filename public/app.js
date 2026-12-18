@@ -29,8 +29,8 @@ const ORDER = ['stado', 'jaskyna', 'vlak'];
 const REASONS = {
   late: 'Čas vypršal.',
   empty: 'Bez odpovede.',
-  invalid: 'Toto do kategórie nepatrí.',
-  cached: 'Toto do kategórie nepatrí.',
+  invalid: 'Ani jeden pokus nesedel.',
+  cached: 'Ani jeden pokus nesedel.',
   ai_unavailable: 'Odpoveď sa teraz nedala overiť. Prepáč, počíta sa za 0.',
 };
 
@@ -54,12 +54,23 @@ function h(tag, attrs = {}, ...children) {
 }
 
 let toastTimer;
-function toast(msg) {
+function toast(msg, ms = 2200) {
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  toastTimer = setTimeout(() => {
+    t.classList.remove('show');
+    setTimeout(() => !t.classList.contains('show') && (t.textContent = ''), 300);
+  }, ms);
+}
+
+/** Short message for screen readers only (results, rejections). */
+function announce(msg) {
+  const el = document.getElementById('live');
+  if (!el) return;
+  el.textContent = '';
+  setTimeout(() => (el.textContent = msg), 60);
 }
 
 const store = {
@@ -91,15 +102,22 @@ const store = {
 // On GitHub Pages the page and the API live on different hosts.
 const API_BASE = location.hostname === 'ozvena.jergusino.com' || location.hostname.endsWith('.github.io') ? 'https://ozvena-api.jergusino.com' : '';
 
-async function api(path, { method = 'GET', body } = {}) {
+async function api(path, { method = 'GET', body, timeout = 15000 } = {}) {
   const headers = {};
   if (store.secret) headers.authorization = 'Bearer ' + store.secret;
   if (body) headers['content-type'] = 'application/json';
   let res;
+  // never spin forever: give up after `timeout` and let the caller retry
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeout);
   try {
-    res = await fetch(API_BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    res = await fetch(API_BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal });
   } catch {
-    throw new Error('Si offline? Skús znova.');
+    const err = new Error(ctl.signal.aborted ? 'Server neodpovedal včas. Skús znova.' : 'Si offline? Skús znova.');
+    err.status = 0;
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -111,6 +129,8 @@ async function api(path, { method = 'GET', body } = {}) {
 }
 
 const fmtNum = (n) => new Intl.NumberFormat('sk-SK').format(n || 0);
+/** Lowercase without diacritics, to compare what you typed with the official name. */
+const normFold = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const plural = (n, one, few, many) => (n === 1 ? one : n >= 2 && n <= 4 ? few : many);
 const years = (n) => `${n} ${plural(n, 'rok', 'roky', 'rokov')}`;
 
@@ -127,15 +147,46 @@ function pipEmpty() {
   return el;
 }
 
-function modal(content, { onClose, closable = true } = {}) {
-  const wrap = h('div', { class: 'modal-back', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'modal on-paper' }, content));
+function modal(content, { onClose, closable = true, keep = false, label } = {}) {
+  const wrap = h('div', { class: keep ? 'modal-back keep' : 'modal-back', role: 'dialog', 'aria-modal': 'true', 'aria-label': label }, h('div', { class: 'modal on-paper' }, content));
+  const opener = document.activeElement;
+  let closed = false;
   const close = () => {
+    if (closed) return;
+    closed = true;
     wrap.remove();
+    document.removeEventListener('keydown', onKey, true);
+    if (opener && document.contains(opener)) opener.focus();
     onClose?.();
   };
+  const focusables = () => [...wrap.querySelectorAll('a[href],button:not([disabled]),input')].filter((el) => el.offsetParent !== null);
+  const onKey = (e) => {
+    if (!document.contains(wrap)) return document.removeEventListener('keydown', onKey, true);
+    if (e.key === 'Escape' && closable) {
+      e.preventDefault();
+      close();
+    } else if (e.key === 'Tab') {
+      // keep focus inside the dialog
+      const f = focusables();
+      if (!f.length) return;
+      const i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) {
+        e.preventDefault();
+        f.at(-1).focus();
+      } else if (!e.shiftKey && i === f.length - 1) {
+        e.preventDefault();
+        f[0].focus();
+      } else if (i === -1) {
+        e.preventDefault();
+        f[0].focus();
+      }
+    }
+  };
+  document.addEventListener('keydown', onKey, true);
   if (closable) wrap.addEventListener('click', (e) => e.target === wrap && close());
   document.body.appendChild(wrap);
-  wrap.querySelector('input,button')?.focus();
+  // focus the first control; dialogs that fill in later focus themselves
+  (wrap.querySelector('input,button') || wrap.querySelector('.modal')).focus?.();
   return close;
 }
 
@@ -160,9 +211,11 @@ async function loadToday() {
 }
 
 /** Make sure we have a player. Shows the welcome dialog if needed. */
+let pendingPlayer = null;
 function ensurePlayer() {
   if (me) return Promise.resolve(me);
-  return new Promise((resolve, reject) => {
+  if (pendingPlayer) return pendingPlayer;
+  pendingPlayer = new Promise((resolve, reject) => {
     const input = h('input', { class: 'input', maxlength: 20, placeholder: 'napr. Bystrá ovečka', autocomplete: 'off', 'aria-label': 'Prezývka' });
     const err = h('p', { class: 'small err', role: 'alert' });
     const go = h('button', { class: 'btn ink block', type: 'submit' }, 'Hrať');
@@ -190,37 +243,38 @@ function ensurePlayer() {
         },
       },
       h('h2', {}, 'Vitaj v Ozvene'),
-      h('p', { class: 'muted' }, 'Tri hry denne. Každý deň nové otázky pre všetkých rovnaké. Vyber si prezývku pre rebríček, alebo nechaj prázdne a dáme ti náhodnú.'),
+      h('p', { class: 'muted' }, 'Tri hry denne, pre všetkých rovnaké otázky. Píšeš po česky? Platí to tiež. Vyber si prezývku pre rebríček, alebo nechaj prázdne a dáme ti náhodnú.'),
       h('div', { class: 'field' }, h('label', {}, 'Prezývka'), input, err),
       go,
       h('p', { class: 'small muted', style: 'margin:16px 0 0' }, 'Žiadny e-mail, žiadna registrácia. Tvoj účet je len náhodný kód v tomto prehliadači. ', h('a', { href: '#/sukromie' }, 'Súkromie')),
     );
     const close = modal(form, {
+      keep: true,
+      label: 'Vitaj v Ozvene',
       onClose: () => {
         if (!done) reject(new Error('cancel'));
       },
     });
-  });
+  }).finally(() => (pendingPlayer = null));
+  return pendingPlayer;
 }
 
 // ---------------------------------------------------------------- share
 function shareText(t) {
-  const lines = [`Ozvena č. ${t.num}`];
+  const lines = [`Ozvena č. ${t.num} · ${fmtNum(t.total)}/${DAY_MAX}${me?.streak > 1 ? ` · 🔥${me.streak}` : ''}`];
+  const mark = (q, fn) => (q.state !== 'done' ? '▫️' : fn(q.result));
   for (const m of ORDER) {
     const qs = t.modes[m].questions;
     const done = qs.filter((q) => q.state === 'done');
     if (!done.length) continue;
     const sum = done.reduce((s, q) => s + (q.result?.score || 0), 0);
     let marks = '';
-    if (m === 'stado') marks = qs.map((q) => (q.state !== 'done' ? '▫️' : q.result.score >= 80 ? '🟩' : q.result.score >= 40 ? '🟨' : q.result.score > 0 ? '🟧' : '🐺')).join('');
-    if (m === 'jaskyna') {
-      const deepest = Math.max(...done.map((q) => q.result.meters || 0));
-      marks = `${done.some((q) => q.result.foundTreasure) ? '💎 ' : ''}${deepest} m`;
-    }
-    if (m === 'vlak') marks = qs.map((q) => (q.state !== 'done' ? '–' : q.result.valid ? (q.result.delay === 0 ? '⏱️' : `+${q.result.delay}`) : '❌')).join(' · ');
-    lines.push(`${MODES[m].emoji} ${MODES[m].name} ${marks} → ${sum}`);
+    // stádo: how close to the herd; jaskyňa: how deep; vlak: years early (-) or late (+)
+    if (m === 'stado') marks = qs.map((q) => mark(q, (r) => (!r.valid ? '🐺' : r.score >= 80 ? '🐑' : r.score >= 40 ? '🟨' : '🟧'))).join('');
+    if (m === 'jaskyna') marks = qs.map((q) => mark(q, (r) => (r.foundTreasure ? '💎' : !r.valid ? '🪨' : r.score >= 70 ? '⬛' : r.score >= 40 ? '🟦' : '⬜'))).join('');
+    if (m === 'vlak') marks = qs.map((q) => mark(q, (r) => (!r.valid ? '❌' : r.delay === 0 ? '⏱️' : `${r.year < r.target ? '−' : '+'}${r.delay}`))).join(' ');
+    lines.push(`${MODES[m].emoji} ${marks} ${sum}`);
   }
-  lines.push(`Spolu ${fmtNum(t.total)} b${me?.streak > 1 ? ` · 🔥${me.streak}` : ''}`);
   lines.push(location.origin);
   return lines.join('\n');
 }
@@ -280,8 +334,10 @@ async function share(t) {
 // ---------------------------------------------------------------- home
 function countdown(ms) {
   const hrs = Math.floor(ms / 3600000);
-  return hrs >= 1 ? `o ${hrs} h` : 'o chvíľu';
+  return hrs >= 1 ? `za ${hrs} h` : 'o chvíľu';
 }
+/** Maximum points in a day: 3 games x 3 questions x 100. */
+const DAY_MAX = 900;
 
 async function renderHome() {
   const [t] = await Promise.all([loadToday(), me ? Promise.resolve() : loadMe()]);
@@ -296,7 +352,7 @@ async function renderHome() {
     const status = h(
       'span',
       { class: 'status' },
-      h('span', { class: 'pips' }, qs.map((q) => h('i', { class: q.state === 'done' ? 'on' : '' }))),
+      h('span', { class: 'pips', role: 'img', 'aria-label': `Hotové ${qs.filter((q) => q.state === 'done').length} z ${qs.length}` }, qs.map((q) => h('i', { class: q.state === 'done' ? 'on' : '' }))),
       done.length === qs.length ? `Hotovo · ${pts} b` : done.length ? `${pts} b` : 'Hrať',
     );
     return h(
@@ -328,14 +384,14 @@ async function renderHome() {
       { class: 'hero' },
       h('span', { class: 'kicker' }, date),
       h('h1', {}, `Hra č. ${t.num}`),
-      h('p', {}, `Tri hry, tri otázky v každej. Nové ${countdown(t.msLeftApprox)}.`),
+      h('p', {}, `Tri hry, tri otázky v každej. Nová hra ${countdown(t.msLeftApprox)}.`),
     ),
     h('div', { class: 'modes' }, cards),
     anyDone
       ? h(
           'div',
           { class: 'total' },
-          h('div', {}, h('span', { class: 'kicker' }, allDone ? 'Dnešný výsledok' : 'Zatiaľ dnes'), h('div', { class: 'big' }, fmtNum(t.total), h('small', {}, 'b'))),
+          h('div', {}, h('span', { class: 'kicker' }, allDone ? 'Dnešný výsledok' : 'Zatiaľ dnes'), h('div', { class: 'big' }, fmtNum(t.total), h('small', {}, ` / ${DAY_MAX} b`))),
           h('button', { class: 'btn ink', onclick: () => share(t) }, 'Zdieľať'),
         )
       : null,
@@ -443,7 +499,9 @@ async function renderPlay(mode) {
   };
 
   async function begin() {
-    box.querySelector('button').disabled = true;
+    // after a reload mid-question we come here straight away, before any button exists
+    const btn = box.querySelector('button');
+    if (btn) btn.disabled = true;
     let st;
     try {
       st = await api('/api/start', { method: 'POST', body: { qid: q.id } });
@@ -459,7 +517,7 @@ async function renderPlay(mode) {
     askQuestion(st);
   }
 
-  function askQuestion(st) {
+  function askQuestion(st, notice = null, keepText = '') {
     const offset = st.serverNow - Date.now();
     const total = st.seconds * 1000;
     const input = h('input', { class: 'input', maxlength: 40, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'send', placeholder: 'Tvoja odpoveď…', 'aria-label': 'Tvoja odpoveď' });
@@ -493,28 +551,52 @@ async function renderPlay(mode) {
       const text = input.value.trim();
       listen(text);
       const t0 = Date.now();
+      let r;
       try {
-        const r = await api('/api/answer', { method: 'POST', body: { qid: q.id, text, blurred } });
-        await new Promise((res) => setTimeout(res, Math.max(0, 1100 - (Date.now() - t0))));
-        await showResult(r.result);
+        r = await api('/api/answer', { method: 'POST', body: { qid: q.id, text, blurred } });
       } catch (e) {
-        toast(e.message);
+        // network trouble: the server keeps the clock, so ask again with the text still typed
         sent = false;
-        askQuestion(st);
+        return askQuestion(st, { reason: 'network', message: e.message, triesLeft: st.triesLeft }, text);
       }
+      if (r.already) toast('Túto otázku si už zodpovedal v inom okne.');
+      if (r.retry) {
+        // wrong (or unchecked) answer, but there is still time: show why, then let them try again
+        await new Promise((res) => setTimeout(res, Math.max(0, 500 - (Date.now() - t0))));
+        return askQuestion({ ...st, deadline: r.deadline, serverNow: r.serverNow, triesLeft: r.triesLeft }, r);
+      }
+      await new Promise((res) => setTimeout(res, Math.max(0, 900 - (Date.now() - t0))));
+      await showResult(r.result);
     };
+    let spoken = 0;
     const update = () => {
       const left = Math.max(0, st.deadline - (Date.now() + offset));
-      const secs = Math.ceil(left / 1000);
+      const secs = Math.min(st.seconds, Math.ceil(left / 1000));
       dots.forEach((d, i) => d.classList.toggle('gone', i >= Math.round((secs / (total / 1000)) * dots.length)));
       timerNum.textContent = String(secs);
       timer.classList.toggle('hurry', left < 5000);
+      if ((secs === 10 || secs === 5) && spoken !== secs) { spoken = secs; announce(`Zostáva ${secs} sekúnd`); }
       if (left <= 0) send();
     };
     const tick = setInterval(update, 200);
+    const tries = st.triesLeft ?? 3;
+    const miss = notice
+      ? h(
+          'p',
+          { class: 'miss', role: 'status' },
+          h('b', {}, notice.reason === 'network' ? 'Spojenie zlyhalo.' : notice.reason === 'ai_unavailable' ? 'Rozhodca nestihol.' : `„${notice.raw}“ sem nepatrí.`),
+          ' ',
+          notice.reason === 'network'
+            ? 'Pošli to znova.'
+            : notice.reason === 'ai_unavailable'
+            ? 'Hodiny stáli. Pošli to znova alebo skús iné.'
+            : `Skús iné. ${tries === 1 ? 'Posledný pokus.' : `Ešte ${tries} pokusy.`}`,
+        )
+      : null;
     box.replaceChildren(
       h('div', { class: 'qhead' }, h('span', { class: 'kicker' }, `${MODES[mode].name} · ${idx + 1}/${qs.length}`), timer),
       h('p', { class: 'prompt' }, st.prompt),
+      ...(miss ? [miss] : []),
       h(
         'form',
         {
@@ -529,8 +611,15 @@ async function renderPlay(mode) {
         h('button', { class: 'btn ink', type: 'submit', 'aria-label': 'Odoslať' }, icon('arrow')),
       ),
     );
+    if (notice?.reason === 'ai_unavailable') input.value = notice.raw || '';
+    if (keepText) input.value = keepText;
+    if (notice) announce(box.querySelector('.miss')?.textContent || '');
+    if (notice) box.classList.add('shake');
+    setTimeout(() => box.classList.remove('shake'), 400);
     update();
     input.focus();
+    // kept text is pre-selected: Enter sends it again, typing replaces it
+    if (input.value) input.select();
   }
 
   function listen(text) {
@@ -566,7 +655,7 @@ async function renderPlay(mode) {
       );
     }
     if (mode === 'jaskyna') {
-      extra.push(h('p', { class: 'small muted', style: 'margin:0 0 12px' }, res.foundTreasure ? 'Trafil si dnešný poklad na dne!' : 'Poklad na dne sa odhalí zajtra vo Včerajšej ozvene.'));
+      extra.push(h('p', { class: 'small muted', style: 'margin:0 0 12px' }, res.foundTreasure ? 'Dnešný poklad na dne je tvoj!' : 'Poklad na dne sa odhalí zajtra vo Včerajšej ozvene.'));
       if (res.valid && !res.foundTreasure) extra.push(h('p', { class: 'small muted', style: 'margin:-6px 0 12px' }, `Túto odpoveď dá asi ${String(res.pct).replace('.', ',')} % hráčov.`));
     }
     if (mode === 'vlak') {
@@ -575,9 +664,10 @@ async function renderPlay(mode) {
         { class: 'board', 'aria-label': 'Tabuľa odchodov' },
         h('div', { class: 'row2' }, h('span', { class: 'lbl' }, 'cieľ'), flap(String(res.target))),
         h('div', { class: 'row2' }, h('span', { class: 'lbl' }, 'tvoj vlak'), flap(res.valid ? String(res.year) : 'zrušený')),
-        h('div', { class: 'row2' }, h('span', { class: 'lbl' }, 'meškanie'), flap(res.valid ? (res.delay === 0 ? 'žiadne' : years(res.delay)) : '—')),
+        h('div', { class: 'row2' }, h('span', { class: 'lbl' }, res.valid && res.year < res.target ? 'príchod skôr' : 'meškanie'), flap(res.valid ? (res.delay === 0 ? 'žiadne' : years(res.delay)) : '—')),
       );
       extra.push(board);
+      extra.push(h('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'Každý rok vedľa (skôr aj neskôr) = −5 bodov.'));
       extra.push(h('p', { class: 'small muted', style: 'margin:10px 0 12px' }, 'Kto prišiel načas, uvidíš zajtra vo Včerajšej ozvene.'));
     }
     const reportBtn = h(
@@ -607,7 +697,7 @@ async function renderPlay(mode) {
       h(
         'div',
         { class: 'result' },
-        h('span', { class: 'kicker' }, res.raw ? `Napísal si: ${res.raw}` : 'Bez odpovede'),
+        h('span', { class: 'kicker' }, !res.raw ? 'Bez odpovede' : res.valid && normFold(res.raw) === normFold(res.canonical) ? 'Tvoja odpoveď' : `Tvoja odpoveď: ${res.raw}`),
         h('p', { class: 'canonical' }, res.valid ? res.canonical : REASONS[res.reason] || REASONS.invalid),
         h('div', { class: 'score-line' }, h('span', { class: 'score' }, String(res.score), h('small', {}, 'b')), h('span', { class: 'seal' }, res.tier.label)),
         h('p', { class: 'note' }, res.tier.note),
@@ -617,6 +707,7 @@ async function renderPlay(mode) {
       ),
     );
     box.querySelector('.btn').focus();
+    announce(`${res.valid ? res.canonical : REASONS[res.reason] || REASONS.invalid}. ${res.score} bodov. ${res.tier.label}.`);
   }
 
   if (q.state === 'started' || q.state === 'expired') begin();
@@ -647,9 +738,10 @@ async function renderModeSummary(mode, t) {
   const qs = t.modes[mode].questions;
   const sum = qs.reduce((s, q) => s + (q.result?.score || 0), 0);
   const next = ORDER.find((m) => t.modes[m].questions.some((q) => q.state !== 'done'));
-  const scene = SCENES[mode](qs[0]?.result?.target);
-  const sceneBox = h('div', { class: 'scene' }, scene.el);
   const best = qs.filter((q) => q.result).sort((a, b) => b.result.score - a.result.score)[0];
+  // the scene replays your best answer of the three, with that question's own target year
+  const scene = SCENES[mode](best?.result?.target);
+  const sceneBox = h('div', { class: 'scene' }, scene.el);
   mount(
     h(
       'main',
@@ -662,8 +754,8 @@ async function renderModeSummary(mode, t) {
         h(
           'div',
           { class: 'qbox on-paper' },
-          h('span', { class: 'kicker' }, 'Hotovo'),
-          h('p', { class: 'prompt' }, `${sum} bodov`),
+          h('span', { class: 'kicker' }, best?.result ? `Hotovo · scéna ukazuje tvoju najlepšiu: ${best.result.canonical || best.result.raw}` : 'Hotovo'),
+          h('p', { class: 'prompt' }, String(sum), ` / 300 bodov`),
           h(
             'div',
             { class: 'sum-list' },
@@ -677,12 +769,20 @@ async function renderModeSummary(mode, t) {
             ),
           ),
           next ? h('button', { class: 'btn ink block', onclick: () => go(`#/hra/${next}`) }, `Ďalej: ${MODES[next].name}`) : h('button', { class: 'btn ink block', onclick: () => share(t) }, 'Zdieľať výsledok'),
-          h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn ghost grow', onclick: () => share(t) }, 'Zdieľať'), h('a', { class: 'btn ghost grow', href: '#/rebricek' }, 'Rebríček')),
+          h(
+            'div',
+            { class: 'row', style: 'margin-top:10px' },
+            h('a', { class: 'btn ghost grow', href: '#/' }, 'Domov'),
+            next ? h('button', { class: 'btn ghost grow', onclick: () => share(t) }, 'Zdieľať') : null,
+            h('a', { class: 'btn ghost grow', href: '#/rebricek' }, 'Rebríček'),
+          ),
         ),
       ),
     ),
   );
   if (best?.result) scene.play(best.result);
+  // keyboard: Enter goes on to the next mode (or shares), like everywhere else
+  app.querySelector('.qbox .btn.ink')?.focus({ preventScroll: true });
 }
 
 // ---------------------------------------------------------------- leaderboard
@@ -692,7 +792,7 @@ async function renderBoard(params) {
   const league = params.get('partia') || '';
   const list = h('div', {}, h('p', { class: 'muted' }, 'Načítavam…'));
   const tab = (label, p, l) =>
-    h('a', { class: `tab ${period === p && league === l ? 'on' : ''}`, href: `#/rebricek?obdobie=${p === 'week' ? 'tyzden' : 'dnes'}${l ? '&partia=' + l : ''}` }, label);
+    h('a', { class: `tab ${period === p && league === l ? 'on' : ''}`, 'aria-current': period === p && league === l ? 'page' : null, href: `#/rebricek?obdobie=${p === 'week' ? 'tyzden' : 'dnes'}${l ? '&partia=' + l : ''}` }, label);
   mount(
     h(
       'main',
@@ -718,7 +818,7 @@ async function renderBoard(params) {
         'li',
         { class: r.me ? 'me' : '' },
         h('span', { class: 'rank' }, r.rank === 1 ? icon('flower', { label: '1.', cloth: r.me ? 'var(--resist)' : 'var(--indigo)' }) : String(r.rank)),
-        h('span', { class: 'nick' }, r.nick, r.blurred ? icon('eye', { label: 'odišiel z hry', cloth: r.me ? 'var(--resist)' : 'var(--indigo)' }) : '', period === 'week' ? h('span', { class: 'small muted' }, ` · ${r.days} ${plural(r.days, 'deň', 'dni', 'dní')}`) : ''),
+        h('span', { class: 'nick' }, r.nick, r.tag ? h('span', { class: 'tagno' }, ` #${r.tag}`) : '', r.blurred ? icon('eye', { label: 'odišiel z hry', cloth: r.me ? 'var(--resist)' : 'var(--indigo)' }) : '', period === 'week' ? h('span', { class: 'small muted' }, ` · ${r.days} ${plural(r.days, 'deň', 'dni', 'dní')}`) : ''),
         h('span', { class: 'pts' }, fmtNum(r.total)),
       );
     list.replaceChildren(
@@ -833,7 +933,7 @@ async function renderLeagues() {
 }
 
 async function shareInvite(l) {
-  const text = `Poď hrať Ozvenu s partiou „${l.name}". Každý deň 3 hry, súkromný rebríček.`;
+  const text = `Poď hrať Ozvenu s partiou „${l.name}“. Každý deň 3 hry, súkromný rebríček.`;
   try {
     if (navigator.share && matchMedia('(pointer: coarse)').matches) return await navigator.share({ text, url: inviteLink(l.id) });
   } catch {
@@ -944,7 +1044,7 @@ async function renderProfile() {
       'section',
       { class: 'card on-paper' },
       h('h3', {}, 'Vymazať moje dáta'),
-      h('p', { class: 'small muted' }, 'Zmaže prezývku, všetky tvoje odpovede, skóre a partie, ktoré si založil. Nedá sa vrátiť.'),
+      h('p', { class: 'small muted' }, 'Zmaže prezývku, všetky tvoje odpovede, skóre a tvoje partie. Nedá sa vrátiť.'),
       h(
         'button',
         {
@@ -1018,9 +1118,9 @@ function renderHow() {
     ['Prečo modrotlač', 'Ozvena je potlačená ako modrotlač, slovenská ľudová látka zapísaná v UNESCO. Biele vzory na indigu. Čím hlbšie ideš v Jaskyni, tým tmavšie indigo.'],
     ['Každý deň 3 hry', 'Stádo, Jaskyňa a Vlak. V každej 3 otázky. Všetci majú rovnaké otázky. O polnoci (slovenský čas) prídu nové.'],
     ['Stádo', MODES.stado.rule, 'Body = ako blízko si k najčastejšej odpovedi (0–100). Kým hrá málo ľudí, popularitu odhaduje AI, potom rozhodujú hráči.'],
-    ['Jaskyňa', MODES.jaskyna.rule, 'Bežná odpoveď = 10 bodov. Čím vzácnejšia, tým viac, až po 99. Každá otázka má jeden skrytý poklad za 100. Odpovede typu „technicky áno" (paradajka ako ovocie) dostanú len 15.'],
-    ['Vlak', MODES.vlak.rule, 'Presne načas = 100 bodov. Každý rok meškania body ubúdajú.'],
-    ['Kto rozhoduje?', 'Odpovede hodnotí AI (otvorené modely). Toleruje preklepy, diakritiku, pády aj češtinu. Ak ti odmietne skutočnú vec, ťukni na „Nesúhlasím" a rozhodne porota dvoch ďalších AI (3 odvolania denne).'],
+    ['Jaskyňa', MODES.jaskyna.rule, 'Bežná odpoveď = 10 bodov. Čím vzácnejšia, tým viac, až po 99. Každá otázka má jeden skrytý poklad za 100. Odpovede typu „technicky áno“ (paradajka ako ovocie) dostanú len 15.'],
+    ['Vlak', MODES.vlak.rule, 'Presne načas = 100 bodov. Každý rok vedľa, skôr aj neskôr, je −5 bodov. 20 a viac rokov vedľa = 0.'],
+    ['Kto rozhoduje?', 'Odpovede hodnotí AI (otvorené modely). Toleruje preklepy, diakritiku, pády aj češtinu. Keď odpoveď nesedí, hneď ti to povie a máš ďalší pokus (spolu 3 na otázku). Kým AI rozmýšľa, hodiny stoja. Ak ti nakoniec odmietne skutočnú vec, ťukni na „Nesúhlasím“ a rozhodne porota dvoch ďalších AI (3 odvolania denne).'],
     ['Fair play', 'Na odpoveď máš 20–25 sekúnd, takže googliť sa veľmi nedá. Ak počas otázky odídeš z hry, v rebríčku máš oko.'],
     ['Partie a séria', 'Založ si partiu a pošli kamošom odkaz. Rebríček je denný aj týždenný. Séria (plamienok) = koľko dní v rade hráš.'],
   ]);
@@ -1033,9 +1133,9 @@ function renderPrivacy() {
     ['Bez sledovania', 'Žiadne cookies, reklamy ani analytika. Písma aj všetko ostatné posielame z vlastného servera, nič sa nenačítava od tretích strán.'],
     ['Kde to beží', 'Stránku hry posiela GitHub Pages, hru a databázu Cloudflare. Obaja vidia tvoju IP adresu ako pri každej webstránke. My si ju neukladáme.'],
     ['AI', 'Tvoja odpoveď (len text, bez prezývky) ide na kontrolu otvorenému AI modelu na Cloudflare Workers AI. Cloudflare na nej netrénuje.'],
-    ['Ako dlho', 'Presný text odpovedí mažeme po 30 dňoch. Zostanú len súhrnné počty (napr. „jablko napísalo 120 ľudí"). Ochrana proti spamu ukladá len dočasný odtlačok, ktorý sa mení každý deň a maže sa po 2 dňoch.'],
+    ['Ako dlho', 'Presný text odpovedí mažeme po 30 dňoch. Zostanú len súhrnné počty (napr. „jablko napísalo 120 ľudí“). Ochrana proti spamu ukladá len dočasný odtlačok, ktorý sa mení každý deň a maže sa po 2 dňoch.'],
     ['Verejné', 'V rebríčku je viditeľná tvoja prezývka a body. Nepíš do prezývky skutočné meno.'],
-    ['Vymazanie', 'V profile je tlačidlo „Vymazať všetko". Zmaže tvoj profil, odpovede aj partie, ktoré si založil.'],
+    ['Vymazanie', 'V profile je tlačidlo „Vymazať všetko“. Zmaže tvoj profil, odpovede aj tvoje partie.'],
   ]);
 }
 
@@ -1051,7 +1151,7 @@ function go(hash) {
 }
 
 async function route() {
-  document.querySelectorAll('.modal-back').forEach((m) => m.remove());
+  document.querySelectorAll('.modal-back:not(.keep)').forEach((m) => m.remove());
   const [path, query] = (location.hash.slice(1) || '/').split('?');
   const params = new URLSearchParams(query || '');
   const parts = path.split('/').filter(Boolean);

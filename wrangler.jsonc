@@ -26,7 +26,7 @@
     "local": {
       "name": "ozvena-local",
       "d1_databases": [{ "binding": "DB", "database_name": "ozvena-local", "database_id": "local" }],
-      "vars": { "LAUNCH_DAY": "2026-12-18", "AI_DAILY_BUDGET": "9000", "MOCK_AI": "1", "ADMIN_TOKEN": "local-admin-token-1234567890", "ALLOWED_ORIGINS": "http://localhost:8811" }
+      "vars": { "LAUNCH_DAY": "2026-12-18", "AI_DAILY_BUDGET": "9000", "MOCK_AI": "1", "MOCK_AI_DELAY_MS": "3000", "NEWPLAYER_LIMIT": "100000", "ADMIN_TOKEN": "local-admin-token-1234567890", "ALLOWED_ORIGINS": "http://localhost:8811" }
     }
   }
 }

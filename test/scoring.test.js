@@ -88,10 +88,13 @@ test('cave: common answer about 10, rare high, treasure 100, tricky capped', () 
 });
 
 test('vlak: on time 100, decays with delay', () => {
-  assert.equal(vlakScore(1990, 1990, 5), 100);
-  assert.ok(vlakScore(1993, 1990, 6) < 65);
-  assert.ok(vlakScore(1993, 1990, 6) > 55);
-  assert.ok(vlakScore(2050, 1990, 5) === 0);
+  assert.equal(vlakScore(1990, 1990), 100);
+  // same rule for every question: -5 per year, early or late
+  assert.equal(vlakScore(1993, 1990), 85);
+  assert.equal(vlakScore(1987, 1990), 85);
+  assert.equal(vlakScore(2005, 2000), 75);
+  assert.ok(vlakScore(2007, 2000) < vlakScore(2005, 2000));
+  assert.equal(vlakScore(2050, 1990), 0);
 });
 
 test('vlakTarget is deterministic per seed and inside the answer range', () => {

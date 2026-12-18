@@ -18,6 +18,17 @@ import { ASSET_FILES } from './assets.gen.js';
 import { normalize, gameDay, addDays, weekStart, sha256, randomId, cleanText, clamp, rng } from './util.js';
 
 const GRACE_MS = 4000;
+/** Wrong answers you may correct before the question closes. */
+const MAX_TRIES = 3;
+/** Time the client spends showing "not in the category" before you can type again. */
+const RETRY_SHOW_MS = 1200;
+/** The clock can be stopped for at most this long per question, so it always ends. */
+const MAX_PAUSE_MS = 15000;
+/** Once the clock is up, an unchecked answer gets one long, final check instead of a 0. */
+const FINAL_JUDGE_MS = 9000;
+
+/** The question's deadline: the clock stops while the AI is checking your answer. */
+const deadlineOf = (pl, mode) => pl.started_at + MODES[mode].seconds * 1000 + (pl.paused_ms || 0);
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -93,7 +104,7 @@ async function checkNick(env, raw) {
 
 async function createPlayer(env, request) {
   const data = await body(request);
-  await hit(env, 'newplayer', request.headers.get('cf-connecting-ip') || 'local', 5);
+  await hit(env, 'newplayer', request.headers.get('cf-connecting-ip') || 'local', Number(env.NEWPLAYER_LIMIT || 5));
   const nick = data.nick ? await checkNick(env, data.nick) : randomNick();
   const id = randomId(12);
   const secret = randomId(32, 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789');
@@ -178,7 +189,7 @@ async function today(env, request) {
       result = JSON.parse(pl.result || 'null');
       total += pl.score || 0;
     } else if (pl) {
-      state = Date.now() > pl.started_at + MODES[q.mode].seconds * 1000 + GRACE_MS ? 'expired' : 'started';
+      state = Date.now() > deadlineOf(pl, q.mode) + GRACE_MS ? 'expired' : 'started';
     }
     modes[q.mode]?.questions.push({ id: q.id, idx: q.idx, state, result });
   }
@@ -225,7 +236,8 @@ async function start(env, request) {
     target: q.target,
     seconds,
     serverNow: now,
-    deadline: pl.started_at + seconds * 1000,
+    deadline: deadlineOf(pl, q.mode),
+    triesLeft: MAX_TRIES - (pl.tries || 0),
     answered: !!pl.answered_at,
     result: pl.answered_at ? JSON.parse(pl.result || 'null') : null,
   });
@@ -238,7 +250,7 @@ function parseAnswers(rows) {
 /** Answers safe to show to everyone: from the seed list, or typed by 2+ players. */
 const showable = (a) => a.source === 'seed' || a.count >= 2;
 
-async function judge(env, q, raw) {
+async function judge(env, q, raw, { budgetMs } = {}) {
   const norm = normalize(raw);
   if (!norm) return { answer: null, reason: 'empty' };
   const { results } = await env.DB.prepare('SELECT * FROM answers WHERE qid = ?').bind(q.id).all();
@@ -256,7 +268,7 @@ async function judge(env, q, raw) {
     .slice(0, 12)
     .map((a) => (q.mode === 'vlak' ? `${a.canonical} (${a.year})` : `${a.canonical} ${a.pop}`))
     .join(', ');
-  const verdict = await judgeAnswer(env, q, cleanText(raw, 40), refs);
+  const verdict = await judgeAnswer(env, q, cleanText(raw, 40), refs, { budgetMs });
   if (!verdict) return { answer: null, answers, reason: 'ai_unavailable' };
 
   let valid = verdict.valid && verdict.canonical;
@@ -287,7 +299,7 @@ function buildResult(q, answer, answers, reason) {
   const res = { mode: q.mode, valid, reason: valid ? null : reason, canonical: answer?.canonical || null };
   if (q.mode === 'vlak') {
     const delay = valid ? Math.abs(answer.year - q.target) : null;
-    res.score = valid ? vlakScore(answer.year, q.target, q.tau) : 0;
+    res.score = valid ? vlakScore(answer.year, q.target) : 0;
     res.year = valid ? answer.year : null;
     res.target = q.target;
     res.delay = delay;
@@ -333,15 +345,41 @@ async function answer(env, request) {
 
   const now = Date.now();
   const raw = cleanText(data.text, 40);
-  const late = now > pl.started_at + MODES[q.mode].seconds * 1000 + GRACE_MS;
+  const late = now > deadlineOf(pl, q.mode) + GRACE_MS;
   let result;
   let answerId = null;
   if (late || !raw) {
     const { results } = await env.DB.prepare('SELECT * FROM answers WHERE qid = ?').bind(q.id).all();
     result = buildResult(q, null, parseAnswers(results), late ? 'late' : 'empty');
   } else {
-    const j = await judge(env, q, raw);
-    result = buildResult(q, j.answer, j.answers, j.reason);
+    let j = await judge(env, q, raw);
+    if (!j.answer) {
+      // Not accepted: the clock was stopped while the AI checked, and you may try again.
+      // A wrong answer costs a try; an AI hiccup does not. Parallel requests can't skip the count:
+      // the row is updated only if nobody changed it since we read it, otherwise we read again.
+      const counts = j.reason !== 'ai_unavailable';
+      const spent = Date.now() - now;
+      let cur = pl;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        if (cur.answered_at) return json({ result: JSON.parse(cur.result || 'null'), already: true });
+        const tries = (cur.tries || 0) + (counts ? 1 : 0);
+        const paused = Math.min(MAX_PAUSE_MS, (cur.paused_ms || 0) + spent + RETRY_SHOW_MS);
+        const deadline = cur.started_at + MODES[q.mode].seconds * 1000 + paused;
+        if (tries >= MAX_TRIES || deadline - Date.now() <= 1500) break; // close the question below
+        const upd = await env.DB.prepare(
+          'UPDATE plays SET tries = ?, paused_ms = ? WHERE player_id = ? AND qid = ? AND answered_at IS NULL AND COALESCE(tries, 0) = ? AND COALESCE(paused_ms, 0) = ?',
+        )
+          .bind(tries, paused, p.id, q.id, cur.tries || 0, cur.paused_ms || 0)
+          .run();
+        if (upd.meta.changes) {
+          return json({ retry: true, reason: j.reason === 'cached' ? 'invalid' : j.reason, raw, triesLeft: MAX_TRIES - tries, deadline, serverNow: Date.now() });
+        }
+        cur = await env.DB.prepare('SELECT * FROM plays WHERE player_id = ? AND qid = ?').bind(p.id, q.id).first();
+      }
+      // No time or tries left. If the AI never got to look at this answer, give it one long final check.
+      if (j.reason === 'ai_unavailable') j = await judge(env, q, raw, { budgetMs: FINAL_JUDGE_MS });
+    }
+    result = buildResult(q, j.answer, j.answers, j.reason === 'cached' ? 'invalid' : j.reason);
     answerId = j.answer?.id ?? null;
   }
   result.raw = raw;
@@ -463,6 +501,16 @@ async function leaderboard(env, request, url) {
     blurred: !!r.blurred,
     me: p ? r.pid === p.id : false,
   }));
+  // same nick twice: add a short stable tag (from a hash, never the id itself) so players can tell them apart
+  const seen = {};
+  for (const r of results) seen[r.nick] = (seen[r.nick] || 0) + 1;
+  await Promise.all(
+    rows.map(async (row, i) => {
+      if (seen[row.nick] < 2) return;
+      const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`tag:${results[i].pid}`)));
+      row.tag = ((d[0] << 8) | d[1]).toString(36).toUpperCase().padStart(3, '0').slice(-3);
+    }),
+  );
   return json({ period, from, to: day, league, rows: rows.slice(0, 50), mine: rows.find((r) => r.me) || null });
 }
 

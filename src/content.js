@@ -19,7 +19,7 @@ function listPrompt(mode, avoid) {
   return `${goal}
 Vytvor ${PER_MODE} otázky, každú z inej oblasti. Vyberaj z týchto oblastí: ${mode === 'stado' ? 'domácnosť, jedlo a pitie, škola, oblečenie, sviatky a zvyky, ľudské telo, doprava, voľný čas, obchod' : 'príroda a zvieratá, rastliny, geografia sveta, šport, hudba, veda a vesmír, povolania, rozprávky a príbehy, materiály'}. Kategórie nech sú široko známe a rovnako dobre hrateľné pre Slovákov aj Čechov.
 Nepoužívaj tieto nedávne kategórie: ${avoid.join(', ') || 'žiadne'}.
-Ku každej otázke daj 25 skutočných odpovedí od najčastejších po vzácne. "pop" = odhad, koľko % hráčov napíše práve túto odpoveď (súčet približne 100). "alt" = bežné varianty, skratky, české tvary.
+Ku každej otázke daj 40 skutočných odpovedí od najčastejších po vzácne. "pop" = odhad, koľko % hráčov napíše práve túto odpoveď (súčet približne 100). "alt" = bežné varianty, skratky, české tvary.
 ${mode === 'jaskyna' ? '"treasure" = jedna zaujímavá, reálna a veľmi vzácna odpoveď, ktorú pozná málokto, ale každý ju po prezradení uzná.' : ''}
 "prompt" je v jednotnom čísle, napr. „Vymenuj strom", nie „Vymenuj stromy".
 JSON: {"questions":[{"category":"krátky názov","prompt":"Vymenuj ...","answers":[{"a":"tvar v 1. páde","alt":["..."],"pop":12}]${mode === 'jaskyna' ? ',"treasure":"..."' : ''}}]}`;
@@ -29,7 +29,7 @@ function vlakPrompt(avoid) {
   return `Režim VLAK: hráč napíše jednu vec z kategórie a vyhráva, ak je jej rok (vzniku, vydania, premiéry, založenia) čo najbližšie k cieľovému roku, ktorý doplníme my.
 Vytvor ${PER_MODE} otázky z rôznych oblastí. Kategória musí byť široko známa a každá vec v nej musí mať jasný, overiteľný rok (napr. piesne, videohry, filmy, vynálezy, značky, stavby, hračky, appky, športové udalosti).
 Nepoužívaj tieto nedávne kategórie: ${avoid.join(', ') || 'žiadne'}.
-Ku každej daj 25 známych vecí s PRESNÝM rokom, rozložených cez celé obdobie. "prompt" je bez roku, napr. „Vymenuj videohru".
+Ku každej daj 30 známych vecí s PRESNÝM rokom, rozložených cez celé obdobie. "prompt" je bez roku, napr. „Vymenuj videohru".
 JSON: {"questions":[{"category":"krátky názov","prompt":"Vymenuj ...","unit":"vydanie|vznik|premiéra|založenie","answers":[{"a":"názov","alt":["..."],"year":1999}]}]}`;
 }
 

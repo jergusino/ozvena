@@ -68,6 +68,8 @@ CREATE TABLE IF NOT EXISTS plays (
   score INTEGER,
   result TEXT,                    -- JSON shown again on reload
   blurred INTEGER DEFAULT 0,      -- left the tab while the timer ran
+  tries INTEGER DEFAULT 0,        -- rejected answers so far (max 3)
+  paused_ms INTEGER DEFAULT 0,    -- clock stopped while the AI checked
   PRIMARY KEY (player_id, qid)
 );
 CREATE INDEX IF NOT EXISTS idx_plays_day ON plays(day, player_id);
