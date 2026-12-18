@@ -1,0 +1,17 @@
+{
+  "name": "ozvena",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ozvena – denná slovenská hra. Stádo, Jaskyňa, Vlak.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler d1 execute ozvena-local --env local --local --file schema.sql && wrangler dev --env local",
+    "deploy": "wrangler deploy",
+    "db:init": "wrangler d1 execute ozvena --remote --file schema.sql",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  }
+}

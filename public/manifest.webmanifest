@@ -1,0 +1,11 @@
+{
+  "name": "Ozvena",
+  "short_name": "Ozvena",
+  "description": "Denná slovenská hra. Stádo, Jaskyňa, Vlak.",
+  "lang": "sk",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#12151f",
+  "theme_color": "#12151f",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

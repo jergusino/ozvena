@@ -1,0 +1,93 @@
+# Ozvena
+
+A daily Slovak word game. Three short games every day, the same questions for everyone, a shared result card, and private leaderboards for friends.
+
+**Ozvena** means *echo*. You shout an answer into the hills, and the echo tells you how many other people shouted the same thing.
+
+| Mode | Goal | What the animation shows |
+| --- | --- | --- |
+| 🐑 **Stádo** (herd) | Write the answer most people will write. | Your sheep runs to the flock. The closer it gets, the more common your answer. A wrong answer brings the wolf. |
+| 🦇 **Jaskyňa** (cave) | Write a correct answer almost nobody thinks of. | Your lantern goes down the cave. Deeper = rarer, up to 500 m. Each question hides one treasure worth 100. |
+| 🚂 **Vlak** (train) | Name a thing from a year as close as possible to the target year. | Your train stops on a timeline. The gap to the station is your delay in years. |
+
+Each mode has 3 questions with a 20–25 second timer. That makes about 3 minutes a day.
+
+## Everything is done by AI
+
+- **Questions:** every night a cron job asks an open-weight model (`gpt-oss-120b` on Cloudflare Workers AI) for tomorrow's questions, with seed answers and popularity guesses for each one. Code checks the output and throws away junk. A hand-checked backup bank fills any gap, so the game never breaks.
+- **Answer checking:** a typed answer is first matched locally (diacritics, case, small typos). Anything new goes to the AI judge. It accepts typos, other grammatical cases, Czech and abbreviations, returns the proper Slovak name and guesses its popularity (or year). The verdict is cached, so everyone gets the same ruling for the same text.
+- **Scoring:** the AI's popularity guess counts as 25 "virtual players". Real answers take over as people play.
+- **Moderation:** nicknames and group names are checked by a blocklist and the AI.
+
+All models are open-weight and run on the Cloudflare free tier. No paid API keys.
+
+## The 10 problems and how the game handles them
+
+| # | Problem | Fix |
+| - | --- | --- |
+| 1 | Small market (5M Slovaks) | Works with very few players, because the AI guesses popularity until real data exists. Accepts Czech answers, so the Czech market is open too. |
+| 2 | Ponor was first | Different game: 3 modes, two of which (Stádo, Vlak) Ponor doesn't have. Groups take one tap to join through an invite link. |
+| 3 | Feels like a copy | Own modes, own Slovak theme (salaš, caves, trains, Čičmany ornaments), own animations. |
+| 4 | Slovak grammar breaks checking | Local matching without diacritics plus an AI judge that understands cases, typos and Czech. Players can flag a ruling ("Nesúhlasím"). |
+| 5 | Content grind | The AI writes every day's set. Code validates it. The backup bank covers failures. |
+| 6 | One known best answer | Stádo and Jaskyňa are scored against other players, not fixed facts. Vlak uses a new target year every day, chosen from the middle of the answer spread, so there is no single "best" answer. |
+| 7 | Googling | 20–25 s timer enforced on the server. The question text is only sent when your timer starts. Leaving the tab is shown as 👀 on the leaderboard. |
+| 8 | Too many rules | One way to play everywhere: type one answer. Each mode has a one-line rule. |
+| 9 | Too long | 3 × 3 questions, about 3 minutes. The weekly leaderboard sums days, so a skipped day doesn't knock you out. |
+| 10 | Hype fades, costs | Runs entirely on free tiers. The AI budget is capped in code, so it never costs money. Streaks and "yesterday's echo" bring people back. |
+
+## Privacy
+
+- No e-mail, no login, no real names. Each browser gets a random secret; the server stores only its SHA-256 hash.
+- The nickname is the only public thing. Players can delete all their data from the profile page.
+- Typed answers are wiped after 30 days; only counts remain.
+- Spam limits use a salted hash that changes every day and is deleted after 2 days. IP addresses are never stored.
+- No cookies, no analytics, no ads. Fonts come from Bunny Fonts (GDPR-friendly, no IP logging).
+- Strict Content-Security-Policy, same-origin API, input length limits, and AI prompts that treat player text as data only.
+
+## Stack
+
+- **Cloudflare Workers** – API and static files (`src/`, `public/`)
+- **Cloudflare D1** – SQLite database (`schema.sql`)
+- **Cloudflare Workers AI** – `@cf/openai/gpt-oss-120b` and `@cf/openai/gpt-oss-20b` (Apache 2.0)
+- Plain HTML, CSS and JavaScript. No framework, no build step.
+
+All of this fits in the Cloudflare free plan. The daily AI budget (`AI_DAILY_BUDGET`, default 9 000 of the free 10 000 neurons) is checked before every call. When it runs low, the judge switches to the smaller model, and only already-known answers count.
+
+## Run it locally
+
+```bash
+npm install
+npm run dev        # local D1 + offline AI mock, http://localhost:8787
+npm test           # unit tests
+```
+
+## Deploy your own
+
+```bash
+npx wrangler login
+npx wrangler d1 create ozvena          # put the id in wrangler.jsonc
+npm run db:init
+npx wrangler secret put ADMIN_TOKEN    # any long random string
+npx wrangler secret put LIMIT_SALT     # any long random string
+npm run deploy
+# make the first day right away instead of waiting for the nightly cron:
+curl -X POST "https://<your-worker>.workers.dev/api/admin/generate?day=$(date +%F)" -H "x-admin-token: <ADMIN_TOKEN>"
+```
+
+## Project layout
+
+```
+src/index.js     API routes, cron
+src/content.js   daily question generation + validation
+src/ai.js        Workers AI calls: generator, judge, moderation, budget
+src/scoring.js   scoring for all modes (unit-tested)
+src/fallback.js  hand-checked backup questions
+public/          the game (index.html, app.js, scenes.js, styles.css)
+schema.sql       database
+test/            unit tests
+```
+
+## License
+
+MIT
