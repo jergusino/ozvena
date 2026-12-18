@@ -7,14 +7,33 @@ import { INK, svgEl as svg, stamp, inkFilter, flower, sun, echo, sheep, wolf, lo
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = (ms) => new Promise((r) => setTimeout(r, reduced() ? 0 : ms));
 
-/** Wide screens show the scene as a framed panel (400×470), phones as a full-height backdrop. */
-export const STAGE_H = 470;
-const wide = () => window.matchMedia('(min-width: 900px)').matches;
-function root(cloth = INK.indigo) {
-  const s = svg('svg', { viewBox: wide() ? `0 0 400 ${STAGE_H}` : '0 0 400 800', preserveAspectRatio: 'xMidYMin slice', 'aria-hidden': 'true' });
+/**
+ * Scenes fill the whole screen at any size, like a bolt of cloth: the picture is
+ * 800 units tall and as wide as the screen needs (never under 400). The story
+ * (flock, cave shaft, station) stays in a 400-wide band in the middle; the print
+ * around it (sky, Tatras, meadow, rails) simply repeats further out.
+ */
+const BAR = 0;
+export function sceneSize() {
+  const vw = window.innerWidth || 400;
+  const vh = Math.max(320, (window.innerHeight || 800) - BAR);
+  const W = Math.max(400, Math.ceil((800 * vw) / vh));
+  return { W, ox: Math.round((W - 400) / 2) };
+}
+function root(cloth = INK.indigo, W = 400) {
+  const s = svg('svg', { viewBox: `0 0 ${W} 800`, preserveAspectRatio: 'xMidYMin slice', 'aria-hidden': 'true' });
   s.appendChild(svg('defs', {}, [inkFilter('ink', 2), inkFilter('ink2', 9)]));
-  s.appendChild(svg('rect', { width: 400, height: 800, fill: cloth }));
+  s.appendChild(svg('rect', { width: W, height: 800, fill: cloth }));
   return s;
+}
+/** The same mountain range, repeated every 400 units across the full width. */
+function peaksAcross(base, W, ox) {
+  const out = [];
+  for (let k = Math.floor(-ox / 400) - 1; k * 400 + ox < W + 400; k++) for (const [x, y] of base) {
+    const px = x + ox + k * 400;
+    if (px > -60 && px < W + 60) out.push([px, y]);
+  }
+  return out;
 }
 
 /** Tween with a slightly stepped ease, so motion feels like a hand-cranked print run. */
@@ -52,30 +71,36 @@ const text = (attrs, content) => {
 
 // ---------------------------------------------------------------- STÁDO
 const SHEEP_Y = 282;
+const STADO_PEAKS = [[40, 170], [78, 192], [128, 136], [170, 186], [214, 150], [262, 194], [318, 160], [366, 188]];
 export function stadoScene() {
-  const s = root(INK.indigo);
+  const { W, ox } = sceneSize();
+  const s = root(INK.indigo, W);
   const print = svg('g', { filter: 'url(#ink)' });
   s.appendChild(print);
   // sky: scattered dots and a sun stamp
   const r = seeded(7);
-  for (let i = 0; i < 22; i++) print.appendChild(svg('path', { d: circ(r() * 400, 66 + r() * 100, 1.6 + r() * 1.6), fill: INK.resist, opacity: 0.55 }));
-  print.appendChild(stamp(sun(32), { x: 326, y: 102, cloth: INK.indigo }));
+  for (let i = 0; i < Math.round(22 * (W / 400)); i++) print.appendChild(svg('path', { d: circ(r() * W, 66 + r() * 100, 1.6 + r() * 1.6), fill: INK.resist, opacity: 0.55 }));
+  print.appendChild(stamp(sun(32), { x: ox + 326, y: 102, cloth: INK.indigo }));
   // Tatras, then the meadow
-  print.appendChild(svg('path', { d: ridge(400, 212, [[40, 170], [78, 192], [128, 136], [170, 186], [214, 150], [262, 194], [318, 160], [366, 188]], 240), fill: INK.wash }));
-  print.appendChild(svg('path', { d: scallops(400, 230, 18), fill: INK.deep }));
-  print.appendChild(svg('rect', { x: 0, y: 230, width: 400, height: 600, fill: INK.deep }));
+  print.appendChild(svg('path', { d: ridge(W, 212, peaksAcross(STADO_PEAKS, W, ox), 240), fill: INK.wash }));
+  print.appendChild(svg('path', { d: scallops(W, 230, 18), fill: INK.deep }));
+  print.appendChild(svg('rect', { x: 0, y: 230, width: W, height: 600, fill: INK.deep }));
   // printed meadow: little flowers on a grid, broken where the flock stands
+  const gx = ((ox % 60) + 60) % 60;
   for (let y = 266; y < 800; y += 60) {
-    for (let x = (y / 60) % 2 ? 30 : 60; x < 400; x += 60) {
-      if (y < 340 && x > 140) continue;
-      print.appendChild(stamp(flower(8), { x, y, cloth: INK.deep, ink: INK.resist }));
+    for (let x = gx + ((y / 60) % 2 ? 30 : 0); x < W; x += 60) {
+      if (y < 340 && x > ox + 140 && x < ox + 400) continue;
+      const far = Math.abs(x - (ox + 200)) > 250;
+      const fl = stamp(flower(8), { x, y, cloth: INK.deep, ink: INK.resist });
+      if (far) fl.setAttribute('opacity', 0.45);
+      print.appendChild(fl);
     }
   }
   // salaš
-  print.appendChild(stamp(house(), { x: 54, y: 200, s: 0.8, cloth: INK.deep }));
+  print.appendChild(stamp(house(), { x: ox + 54, y: 200, s: 0.8, cloth: INK.deep }));
 
   // flock
-  const center = { x: 286, y: SHEEP_Y - 6 };
+  const center = { x: ox + 286, y: SHEEP_Y - 6 };
   const flock = svg('g');
   const pos = [];
   for (let i = 0; i < 15; i++) {
@@ -88,11 +113,11 @@ export function stadoScene() {
   const rings = svg('g', { transform: `translate(${center.x} ${center.y})`, opacity: 0 });
   for (let i = 0; i < 2; i++) rings.appendChild(svg('circle', { r: 50, fill: 'none', stroke: INK.resist, 'stroke-width': 3, 'stroke-dasharray': '2 7', class: 'ring-out', style: `animation-delay:${i * 0.8}s` }));
   s.appendChild(rings);
-  const flockPrint = svg('g', { filter: 'url(#ink2)' }, [flock]);
-  s.appendChild(flockPrint);
+  s.appendChild(svg('g', { filter: 'url(#ink2)' }, [flock]));
 
   // you: a bigger sheep with a flower printed into the wool
-  const you = svg('g', { transform: `translate(-70 ${SHEEP_Y})` });
+  const start = -70;
+  const you = svg('g', { transform: `translate(${start} ${SHEEP_Y})` });
   const youInner = svg('g');
   youInner.appendChild(stamp(sheep(), { s: 1.05, cloth: INK.deep, edge: 5 }));
   youInner.appendChild(stamp({ fill: flower(10).fill, holes: '' }, { x: -4, y: -1, ink: INK.indigo }));
@@ -101,23 +126,22 @@ export function stadoScene() {
   s.appendChild(you);
   const label = text({ x: center.x, y: center.y - 60, 'text-anchor': 'middle', 'font-size': 26, opacity: 0 }, '');
   s.appendChild(label);
+  const run = (to, ms) => tween(start, to, ms + Math.min(1400, (ox / 400) * 500), (x) => you.setAttribute('transform', `translate(${x} ${SHEEP_Y})`));
 
   return {
     el: s,
     async play(res) {
       if (!res.valid) {
         // the wolf cuts you off from the flock
-        await tween(-70, 74, 900, (x) => you.setAttribute('transform', `translate(${x} ${SHEEP_Y})`));
-        const wolfPos = svg('g', { transform: `translate(178 ${SHEEP_Y - 4})` });
-        const w = svg('g', { class: 'wolf-in' }, [stamp(wolf(), { s: 1.15, cloth: INK.deep })]);
-        wolfPos.appendChild(w);
+        await run(ox + 74, 900);
+        const wolfPos = svg('g', { transform: `translate(${ox + 178} ${SHEEP_Y - 4})` });
+        wolfPos.appendChild(svg('g', { class: 'wolf-in' }, [stamp(wolf(), { s: 1.15, cloth: INK.deep })]));
         s.appendChild(svg('g', { filter: 'url(#ink)' }, [wolfPos]));
         return wait(700);
       }
       const dist = ((100 - res.score) / 100) * 196;
-      const target = center.x - 52 - dist;
       youInner.classList.add('sheep-bob');
-      await tween(-70, target, 1600, (x) => you.setAttribute('transform', `translate(${x} ${SHEEP_Y})`));
+      await run(center.x - 52 - dist, 1600);
       youInner.classList.remove('sheep-bob');
       label.textContent = `${String(res.pct).replace('.', ',')} % stáda`;
       label.setAttribute('opacity', 1);
@@ -128,7 +152,7 @@ export function stadoScene() {
 
 // ---------------------------------------------------------------- JASKYŇA
 // The cave is a dye vat: every chamber is one more dip, one shade darker.
-const CAVE_TOP = 120;
+const CAVE_TOP = 150;
 const CAVE_DEPTH = 252;
 const caveY = (score) => CAVE_TOP + (Math.max(0, Math.min(100, score)) / 100) * CAVE_DEPTH;
 const CAVE_LAYERS = [
@@ -140,61 +164,64 @@ const CAVE_LAYERS = [
 ];
 
 export function jaskynaScene() {
-  const s = root(INK.abyss);
+  const { W, ox } = sceneSize();
+  const cx = ox + 200;
+  const s = root(INK.abyss, W);
   const defs = s.querySelector('defs');
   const mask = svg('mask', { id: 'light' });
-  mask.appendChild(svg('rect', { width: 400, height: 800, fill: '#fff' }));
-  const glow = svg('circle', { cx: 200, cy: CAVE_TOP, r: 110, fill: '#000' });
+  mask.appendChild(svg('rect', { width: W, height: 800, fill: '#fff' }));
+  const glow = svg('circle', { cx, cy: CAVE_TOP, r: 88, fill: '#000' });
   mask.appendChild(glow);
   defs.appendChild(mask);
 
   const print = svg('g', { filter: 'url(#ink)' });
   s.appendChild(print);
   // surface: a strip of meadow print above the entrance
-  print.appendChild(svg('rect', { width: 400, height: CAVE_TOP, fill: INK.indigo }));
-  for (let x = 14; x < 400; x += 34) print.appendChild(stamp(flower(7), { x, y: 74 + ((x / 34) % 2) * 18, cloth: INK.indigo }));
+  print.appendChild(svg('rect', { width: W, height: CAVE_TOP, fill: INK.indigo }));
+  for (let x = 14 + (((ox % 34) + 34) % 34); x < W; x += 34) print.appendChild(stamp(flower(7), { x, y: 102 + (Math.round((x - ox) / 34) % 2 ? 18 : 0), cloth: INK.indigo }));
   // chambers, each edged with a row of stalactites in the colour above it
   const r = seeded(3);
   CAVE_LAYERS.forEach(([from, color], i) => {
     const y0 = caveY(from);
     const y1 = i + 1 < CAVE_LAYERS.length ? caveY(CAVE_LAYERS[i + 1][0]) : 800;
-    print.appendChild(svg('rect', { x: 0, y: y0, width: 400, height: y1 - y0, fill: color }));
+    print.appendChild(svg('rect', { x: 0, y: y0, width: W, height: y1 - y0, fill: color }));
     const above = i === 0 ? INK.indigo : CAVE_LAYERS[i - 1][1];
-    print.appendChild(svg('path', { d: teeth(400, 20 - i * 2, y0 - 1), fill: above }));
-    for (let k = 0; k < 7; k++) print.appendChild(svg('path', { d: circ(30 + r() * 340, y0 + 26 + r() * Math.max(10, y1 - y0 - 40), 1.4 + r() * 1.4), fill: INK.resist, opacity: 0.5 }));
+    print.appendChild(svg('path', { d: teeth(W, 20 - i * 2, y0 - 1), fill: above }));
+    for (let k = 0; k < Math.round(7 * (W / 400)); k++) print.appendChild(svg('path', { d: circ(30 + r() * (W - 60), y0 + 26 + r() * Math.max(10, y1 - y0 - 40), 1.4 + r() * 1.4), fill: INK.resist, opacity: 0.5 }));
   });
   // underground river: printed wave line
   const ry = caveY(55);
   let wave = `M0 ${ry}`;
-  for (let x = 0; x <= 400; x += 20) wave += ` Q${x + 10} ${ry + (x % 40 ? 6 : -6)} ${x + 20} ${ry}`;
+  for (let x = 0; x <= W; x += 20) wave += ` Q${x + 10} ${ry + (x % 40 ? 6 : -6)} ${x + 20} ${ry}`;
   print.appendChild(svg('path', { d: wave, fill: 'none', stroke: INK.resist, 'stroke-width': 3, 'stroke-dasharray': '10 6', opacity: 0.6 }));
   // drips
-  for (let i = 0; i < 5; i++) print.appendChild(svg('path', { d: circ(70 + i * 64, caveY(28 + i * 12) + 18, 2.4), fill: INK.resist, class: 'drip', style: `animation-delay:${i * 0.6}s` }));
+  for (let i = 0; i < 5; i++) print.appendChild(svg('path', { d: circ(ox + 70 + i * 64, caveY(28 + i * 12) + 18, 2.4), fill: INK.resist, class: 'drip', style: `animation-delay:${i * 0.6}s` }));
 
   // the treasure: a rare bloom at the very bottom
-  const treasure = stamp(flower(26), { x: 200, y: caveY(100) + 30, cloth: INK.abyss });
+  const treasure = stamp(flower(26), { x: cx, y: caveY(100) + 30, cloth: INK.abyss });
   const bloom = svg('g', { opacity: 0.18 }, [treasure]);
   s.appendChild(bloom);
 
   // darkness with a hole of light around the lantern; a dotted ring marks the edge of the light
-  s.appendChild(svg('rect', { width: 400, height: 800, fill: '#030616', opacity: 0.62, mask: 'url(#light)' }));
-  const halo = svg('circle', { cx: 200, cy: CAVE_TOP, r: 110, fill: 'none', stroke: INK.resist, 'stroke-width': 2.5, 'stroke-dasharray': '1 9', 'stroke-linecap': 'round', opacity: 0.7 });
+  s.appendChild(svg('rect', { width: W, height: 800, fill: '#030616', opacity: 0.62, mask: 'url(#light)' }));
+  const halo = svg('circle', { cx, cy: CAVE_TOP, r: 88, fill: 'none', stroke: INK.resist, 'stroke-width': 2.5, 'stroke-dasharray': '1 9', 'stroke-linecap': 'round', opacity: 0.7 });
   s.appendChild(halo);
 
   // depth gauge
+  const gx = ox + 38;
   const gauge = svg('g', { 'font-family': 'Atkinson, sans-serif', 'font-size': 11, 'font-weight': 700, fill: INK.resist });
   CAVE_LAYERS.forEach(([from, , name]) => {
     const y = caveY(from);
-    gauge.appendChild(svg('path', { d: rect(24, y + 13, 10, 2.5), fill: INK.resist, opacity: 0.7 }));
-    const t = svg('text', { x: 38, y: y + 18, opacity: 0.85 });
+    gauge.appendChild(svg('path', { d: rect(gx - 14, y + 13, 10, 2.5), fill: INK.resist, opacity: 0.7 }));
+    const t = svg('text', { x: gx, y: y + 18, opacity: 0.85 });
     t.textContent = `${from * 5} m · ${name}`;
     gauge.appendChild(t);
   });
   s.appendChild(gauge);
 
   // rope + lantern
-  const rope = svg('line', { x1: 200, y1: 0, x2: 200, y2: CAVE_TOP, stroke: INK.resist, 'stroke-width': 3, 'stroke-dasharray': '3 5' });
-  const lantern = svg('g', { transform: `translate(200 ${CAVE_TOP})` });
+  const rope = svg('line', { x1: cx, y1: 72, x2: cx, y2: CAVE_TOP, stroke: INK.resist, 'stroke-width': 3, 'stroke-dasharray': '3 5' });
+  const lantern = svg('g', { transform: `translate(${cx} ${CAVE_TOP})` });
   lantern.appendChild(svg('g', { filter: 'url(#ink2)' }, [stamp(sun(19), { cloth: INK.indigo })]));
   const meters = text({ x: 28, y: 8, 'font-size': 26 }, '0 m');
   lantern.appendChild(meters);
@@ -202,7 +229,7 @@ export function jaskynaScene() {
   s.appendChild(lantern);
 
   const place = (y) => {
-    lantern.setAttribute('transform', `translate(200 ${y})`);
+    lantern.setAttribute('transform', `translate(${cx} ${y})`);
     rope.setAttribute('y2', y - 18);
     glow.setAttribute('cy', y);
     halo.setAttribute('cy', y);
@@ -215,7 +242,7 @@ export function jaskynaScene() {
         // cave-in: stones fall and the lantern goes out
         const stones = svg('g', { filter: 'url(#ink)' });
         s.appendChild(stones);
-        const rocks = [0, 1, 2, 3, 4, 5].map((i) => svg('path', { d: `M${170 + i * 12} 0 l8 14 l-16 0z`, fill: INK.resist }));
+        const rocks = [0, 1, 2, 3, 4, 5].map((i) => svg('path', { d: `M${cx - 30 + i * 12} 0 l8 14 l-16 0z`, fill: INK.resist }));
         rocks.forEach((k) => stones.appendChild(k));
         await tween(0, CAVE_TOP + 6, 600, (y, p) => {
           rocks.forEach((k, i) => k.setAttribute('transform', `translate(0 ${y - (i % 3) * 14})`));
@@ -235,7 +262,7 @@ export function jaskynaScene() {
       if (res.foundTreasure) {
         bloom.setAttribute('opacity', 1);
         treasure.firstChild.setAttribute('class', 'bloom');
-        await tween(110, 260, 600, (rr) => {
+        await tween(88, 260, 600, (rr) => {
           glow.setAttribute('r', rr);
           halo.setAttribute('r', rr);
         });
@@ -246,47 +273,48 @@ export function jaskynaScene() {
 
 // ---------------------------------------------------------------- VLAK
 const TRACK_Y = 252;
-const STATION_X = 262;
+const VLAK_PEAKS = [[46, 172], [86, 196], [146, 134], [196, 186], [240, 152], [290, 196], [340, 160], [380, 190]];
 
 export function vlakScene(target) {
-  const s = root(INK.deep);
+  const { W, ox } = sceneSize();
+  const s = root(INK.deep, W);
   const print = svg('g', { filter: 'url(#ink)' });
   s.appendChild(print);
   const r = seeded(11);
   // night sky: tiny flower stars and a printed moon
-  for (let i = 0; i < 22; i++) {
-    const st = stamp(flower(4 + r() * 3), { x: r() * 400, y: 62 + r() * 70, cloth: INK.deep });
+  for (let i = 0; i < Math.round(22 * (W / 400)); i++) {
+    const st = stamp(flower(4 + r() * 3), { x: r() * W, y: 62 + r() * 70, cloth: INK.deep });
     st.setAttribute('class', 'twinkle');
     st.setAttribute('style', `animation-delay:${(r() * 2).toFixed(2)}s`);
     print.appendChild(st);
   }
-  print.appendChild(svg('path', { d: circ(64, 96, 22), fill: INK.resist }));
-  print.appendChild(svg('path', { d: circ(76, 89, 19), fill: INK.deep }));
+  print.appendChild(svg('path', { d: circ(ox + 64, 96, 22), fill: INK.resist }));
+  print.appendChild(svg('path', { d: circ(ox + 76, 89, 19), fill: INK.deep }));
   // Tatras
-  print.appendChild(svg('path', { d: ridge(400, 216, [[46, 172], [86, 196], [146, 134], [196, 186], [240, 152], [290, 196], [340, 160], [380, 190]], 290), fill: INK.wash }));
-  for (const [x, y] of [[146, 134], [240, 152], [340, 160]]) print.appendChild(svg('path', { d: `M${x} ${y} l12 16 l-6 -2 l-6 6 l-6 -6 l-6 2z`, fill: INK.resist }));
-  print.appendChild(svg('rect', { x: 0, y: TRACK_Y + 16, width: 400, height: 500, fill: INK.indigo }));
-  print.appendChild(svg('path', { d: scallops(400, TRACK_Y + 16, 10), fill: INK.indigo }));
+  print.appendChild(svg('path', { d: ridge(W, 216, peaksAcross(VLAK_PEAKS, W, ox), 290), fill: INK.wash }));
+  for (const [x, y] of peaksAcross([[146, 134], [240, 152], [340, 160]], W, ox)) print.appendChild(svg('path', { d: `M${x} ${y} l12 16 l-6 -2 l-6 6 l-6 -6 l-6 2z`, fill: INK.resist }));
+  print.appendChild(svg('rect', { x: 0, y: TRACK_Y + 16, width: W, height: 500, fill: INK.indigo }));
+  print.appendChild(svg('path', { d: scallops(W, TRACK_Y + 16, 10), fill: INK.indigo }));
   // track
-  for (let x = -10; x < 410; x += 18) print.appendChild(svg('path', { d: rect(x, TRACK_Y + 4, 7, 14), fill: INK.resist, opacity: 0.85 }));
-  print.appendChild(svg('path', { d: rect(0, TRACK_Y + 6, 400, 3) + rect(0, TRACK_Y + 13, 400, 3), fill: INK.resist }));
+  for (let x = -10; x < W + 10; x += 18) print.appendChild(svg('path', { d: rect(x, TRACK_Y + 4, 7, 14), fill: INK.resist, opacity: 0.85 }));
+  print.appendChild(svg('path', { d: rect(0, TRACK_Y + 6, W, 3) + rect(0, TRACK_Y + 13, W, 3), fill: INK.resist }));
 
   // station with the target year
-  const st = svg('g', { transform: `translate(${STATION_X} ${TRACK_Y - 40})` });
+  const stationFront = ox + 262;
+  const st = svg('g', { transform: `translate(${stationFront} ${TRACK_Y - 40})` });
   st.appendChild(stamp(house(), { cloth: INK.deep }));
   st.appendChild(svg('path', { d: rect(-1.5, -64, 3, 40), fill: INK.resist }));
   st.appendChild(svg('path', { d: rect(-40, -96, 80, 34), fill: INK.resist }));
   st.appendChild(svg('path', { d: rect(-35, -91, 70, 24), fill: 'none', stroke: INK.deep, 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }));
-  const sign = text({ x: 0, y: -71, 'text-anchor': 'middle', 'font-size': 21, fill: INK.deep }, target ?? '????');
-  st.appendChild(sign);
+  st.appendChild(text({ x: 0, y: -71, 'text-anchor': 'middle', 'font-size': 21, fill: INK.deep }, target ?? '????'));
   s.appendChild(svg('g', { filter: 'url(#ink2)' }, [st]));
-  const stationFront = STATION_X;
 
   const ticks = svg('g', { 'font-family': 'Atkinson, sans-serif', 'font-size': 12, 'font-weight': 700, fill: INK.resist });
   s.appendChild(ticks);
 
   // train (front of the locomotive is at x=0)
-  const train = svg('g', { transform: `translate(-220 ${TRACK_Y - 34})` });
+  const start = -220;
+  const train = svg('g', { transform: `translate(${start} ${TRACK_Y - 34})` });
   const smoke = svg('g', { transform: 'translate(-51 -20)' });
   for (let i = 0; i < 3; i++) smoke.appendChild(svg('path', { d: circ(0, 0, 6), fill: INK.resist, class: 'smoke', style: `animation-delay:${i * 0.5}s` }));
   train.appendChild(smoke);
@@ -294,10 +322,11 @@ export function vlakScene(target) {
   train.appendChild(stamp(wagon(-134), { cloth: INK.deep }));
   train.appendChild(stamp(loco(), { cloth: INK.deep }));
   s.appendChild(svg('g', { filter: 'url(#ink2)' }, [train]));
+  const drive = (to, ms) => tween(start, to, ms + Math.min(1400, (ox / 400) * 500), (x) => train.setAttribute('transform', `translate(${x} ${TRACK_Y - 34})`));
 
   const gap = svg('g', { opacity: 0 });
-  const gapLine = svg('line', { y1: TRACK_Y + 62, y2: TRACK_Y + 62, stroke: INK.resist, 'stroke-width': 4, 'stroke-dasharray': '2 6', 'stroke-linecap': 'round' });
-  const gapText = text({ y: TRACK_Y + 92, 'text-anchor': 'middle', 'font-size': 22 }, '');
+  const gapLine = svg('line', { y1: TRACK_Y + 58, y2: TRACK_Y + 58, stroke: INK.resist, 'stroke-width': 4, 'stroke-dasharray': '2 6', 'stroke-linecap': 'round' });
+  const gapText = text({ y: TRACK_Y + 82, 'text-anchor': 'middle', 'font-size': 21 }, '');
   gap.appendChild(gapLine);
   gap.appendChild(gapText);
   s.appendChild(gap);
@@ -306,35 +335,71 @@ export function vlakScene(target) {
     el: s,
     async play(res) {
       if (!res.valid) {
-        await tween(-220, -30, 900, (x) => train.setAttribute('transform', `translate(${x} ${TRACK_Y - 34})`));
+        await drive(ox - 30, 900);
         gapText.textContent = 'Spoj zrušený';
-        gapText.setAttribute('x', 200);
+        gapText.setAttribute('x', ox + 200);
         gap.setAttribute('opacity', 1);
         return wait(300);
       }
       const span = Math.max(8, Math.abs(res.year - res.target) * 1.25, 12);
       const pxPerYear = 200 / span;
-      const xOf = (year) => Math.max(14, Math.min(390, stationFront + (year - res.target) * pxPerYear));
+      const xOf = (year) => Math.max(ox + 14, Math.min(ox + 390, stationFront + (year - res.target) * pxPerYear));
       const step = span > 120 ? 50 : span > 50 ? 20 : span > 20 ? 10 : 5;
       for (let y = Math.ceil((res.target - span * 1.4) / step) * step; y <= res.target + span * 0.6; y += step) {
         const x = xOf(y);
-        if (x <= 14 || x >= 390) continue;
+        if (x <= ox + 14 || x >= ox + 390) continue;
         ticks.appendChild(svg('path', { d: rect(x - 1, TRACK_Y + 24, 2, 8), fill: INK.resist, opacity: 0.7 }));
         const t = svg('text', { x, y: TRACK_Y + 46, 'text-anchor': 'middle', opacity: 0.75 });
         t.textContent = y;
         ticks.appendChild(t);
       }
       const stop = xOf(res.year);
-      await tween(-220, stop, 2000, (x) => train.setAttribute('transform', `translate(${x} ${TRACK_Y - 34})`));
+      await drive(stop, 2000);
       const a = Math.min(stop, stationFront);
       const b = Math.max(stop, stationFront);
       gapLine.setAttribute('x1', a);
       gapLine.setAttribute('x2', b);
-      gapText.setAttribute('x', Math.max(70, Math.min(330, (a + b) / 2)));
+      gapText.setAttribute('x', Math.max(ox + 70, Math.min(ox + 330, (a + b) / 2)));
       gapText.textContent = res.delay === 0 ? 'Načas!' : `${res.year}`;
       gap.setAttribute('opacity', 1);
     },
   };
+}
+
+// ---------------------------------------------------------------- HOME
+/**
+ * The valley under the home title: Tatras, the salaš with its flock and the
+ * train on its rails, printed edge to edge. Only the band from y 120 to 360 is
+ * shown; it gets wider (never stretched) as the screen does.
+ */
+export function homeScene(height = 170) {
+  const vw = window.innerWidth || 400;
+  const W = Math.max(400, Math.ceil((240 * vw) / height));
+  const ox = Math.round((W - 400) / 2);
+  const s = svg('svg', { viewBox: `0 120 ${W} 240`, preserveAspectRatio: 'xMidYMax slice', 'aria-hidden': 'true' });
+  s.appendChild(svg('defs', {}, [inkFilter('inkh', 5)]));
+  const print = svg('g', { filter: 'url(#inkh)' });
+  s.appendChild(print);
+  const r = seeded(21);
+  for (let i = 0; i < Math.round(14 * (W / 400)); i++) print.appendChild(svg('path', { d: circ(r() * W, 128 + r() * 60, 1.4 + r() * 1.4), fill: INK.resist, opacity: 0.45 }));
+  const side = Math.min(ox, 420);
+  print.appendChild(stamp(sun(20), { x: W / 2 + 120 + side * 0.7, y: 166, cloth: INK.indigo }));
+  print.appendChild(svg('path', { d: ridge(W, 252, peaksAcross(STADO_PEAKS.map(([x, y]) => [x, y + 60]), W, ox), 290), fill: INK.wash }));
+  print.appendChild(svg('path', { d: scallops(W, 280, 16), fill: INK.deep }));
+  print.appendChild(svg('rect', { x: 0, y: 280, width: W, height: 100, fill: INK.deep }));
+  // rails along the valley and a little train
+  for (let x = -10; x < W + 10; x += 16) print.appendChild(svg('path', { d: rect(x, 318, 6, 10), fill: INK.resist, opacity: 0.7 }));
+  print.appendChild(svg('path', { d: rect(0, 320, W, 2.5) + rect(0, 325, W, 2.5), fill: INK.resist }));
+  const tx = W / 2 - 40 - side * 0.6;
+  print.appendChild(stamp(loco(), { x: tx, y: 291, s: 0.75, cloth: INK.deep }));
+  print.appendChild(stamp(wagon(-134), { x: tx, y: 291, s: 0.75, cloth: INK.deep }));
+  // salaš and a small flock on the hill
+  const hx = W / 2 + 80 + side * 0.55;
+  print.appendChild(stamp(house(), { x: hx + 70, y: 272, s: 0.55, cloth: INK.deep }));
+  [[0, 0], [24, 5], [-20, 7], [6, 12]].forEach(([dx, dy], i) => print.appendChild(stamp(sheep(), { x: hx + dx, y: 286 + dy, s: 0.38 + (i % 2) * 0.05, cloth: INK.deep, edge: 4 })));
+  // flowers in the meadow
+  for (let x = 20; x < W; x += 54) print.appendChild(stamp(flower(6), { x, y: 350 - (Math.round(x / 54) % 2) * 8, cloth: INK.deep }));
+  return s;
 }
 
 // ---------------------------------------------------------------- swatch medallions

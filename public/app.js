@@ -1,5 +1,5 @@
 // Ozvena front end. Plain ES modules, no build step.
-import { stadoScene, jaskynaScene, vlakScene, cardArt, tileArt, icon } from './scenes.js';
+import { stadoScene, jaskynaScene, vlakScene, homeScene, cardArt, tileArt, icon } from './scenes.js';
 import { installPatterns } from './motifs.js';
 import { shareImage } from './share-card.js';
 
@@ -137,6 +137,8 @@ const NAV = [
 const navLink = (active) => ([key, href, ic, label]) => h('a', { href, class: active === key ? 'on' : '', 'aria-current': active === key ? 'page' : null }, icon(ic), label);
 
 function shell(active, ...content) {
+  // a full-bleed piece (the home valley) goes edge to edge above the page column
+  const bleed = content[0]?.classList?.contains('bleed') ? content.shift() : null;
   return h(
     'div',
     { class: 'shell' },
@@ -151,7 +153,8 @@ function shell(active, ...content) {
         h('div', { class: 'chips' }, me?.streak ? h('span', { class: 'chip', title: 'Dni v rade' }, icon('flame'), String(me.streak)) : null),
       ),
     ),
-    h('main', { class: 'wrap page' }, ...content),
+    bleed,
+    h('main', { class: `wrap page${bleed ? ' after-bleed' : ''}` }, ...content),
     h('nav', { class: 'dock', 'aria-label': 'Navigácia' }, h('div', { class: 'in' }, NAV.map(navLink(active)))),
   );
 }
@@ -341,12 +344,22 @@ async function renderHome() {
       );
     }),
   );
-  const head = h(
+  const cta = allDone
+    ? h('button', { class: 'btn hero-go', onclick: () => share(t) }, 'Zdieľať dnešný vzor')
+    : h('a', { class: 'btn hero-go', href: `#/hra/${next}` }, icon(next), `${anyDone ? 'Pokračuj' : 'Hrať'}: ${MODES[next].name}`, icon('arrow'));
+  const hero = h(
     'section',
-    { class: 'dayhead' },
-    h('span', { class: 'kicker' }, date),
-    h('h1', {}, `Hra č. ${t.num}`),
-    h('p', { class: 'sub' }, `3 hry, 3 otázky v každej. Nové otázky ${countdown(t.msLeftApprox)}.`),
+    { class: 'hero bleed' },
+    h(
+      'div',
+      { class: 'wrap hero-in' },
+      h('span', { class: 'kicker' }, date),
+      h('h1', {}, `Hra č. ${t.num}`),
+      h('p', { class: 'sub' }, allDone ? `Dnes máš hotovo: ${fmtNum(t.total)} bodov. Nové otázky ${countdown(t.msLeftApprox)}.` : `Tri hry, v každej tri otázky. Nové otázky ${countdown(t.msLeftApprox)}.`),
+      cta,
+      h('div', { class: 'hero-links' }, h('a', { class: 'chip', href: '#/ako' }, icon('echo'), 'Ako hrať'), h('a', { class: 'chip', href: '#/rebricek' }, icon('podium'), 'Rebríček')),
+    ),
+    h('div', { class: 'hero-land' }, homeScene(innerWidth < 700 ? 150 : 220)),
   );
   const cloth = h(
     'section',
@@ -402,24 +415,20 @@ async function renderHome() {
   mount(
     shell(
       'home',
+      hero,
       h(
         'div',
         { class: 'home' },
-        head,
-        h('div', { class: 'stack games' }, h('p', { class: 'kicker label' }, allDone ? 'Dnes máš hotovo' : 'Dnešné hry'), modes),
+        h('section', { class: 'stack' }, h('p', { class: 'kicker label' }, 'Dnešné hry'), modes),
         cloth,
+        board,
+        yest,
         h(
-          'div',
-          { class: 'stack side' },
-          board,
-          yest,
-          h(
-            'footer',
-            { class: 'links' },
-            h('a', { href: '#/ako' }, 'Ako hrať'),
-            h('a', { href: '#/sukromie' }, 'Súkromie'),
-            h('a', { href: 'https://github.com/jergusino/ozvena', rel: 'noopener' }, 'Zdrojový kód'),
-          ),
+          'footer',
+          { class: 'links' },
+          h('a', { href: '#/ako' }, 'Ako hrať'),
+          h('a', { href: '#/sukromie' }, 'Súkromie'),
+          h('a', { href: 'https://github.com/jergusino/ozvena', rel: 'noopener' }, 'Zdrojový kód'),
         ),
       ),
     ),
@@ -756,13 +765,14 @@ async function renderModeSummary(mode, t) {
   if (best?.result) scene.play(best.result);
 }
 
-/** Play layout: a bar with close, title and progress; the stage (scene) and the sheet. */
+/** Play layout: the scene fills the whole screen at any size; a bar floats on top, the sheet sits at the bottom centre. */
 function playFrame(mode, progress, stage, sheet) {
   return h(
     'div',
     { class: `play ${mode}` },
+    stage,
     h('header', { class: 'play-bar' }, h('div', { class: 'wrap' }, closeBtn(), h('span', { class: 'title' }, icon(mode), MODES[mode].name), progress)),
-    h('main', { class: 'play-body' }, h('div', { class: 'wrap' }, h('div', { class: 'frame' }, stage), sheet)),
+    h('main', { class: 'play-body' }, h('div', { class: 'wrap' }, sheet)),
   );
 }
 
