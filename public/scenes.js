@@ -62,8 +62,8 @@ export function stadoScene() {
   print.appendChild(svg('path', { d: scallops(400, 230, 18), fill: INK.deep }));
   print.appendChild(svg('rect', { x: 0, y: 230, width: 400, height: 600, fill: INK.deep }));
   // printed meadow: little flowers on a grid, broken where the flock stands
-  for (let y = 262; y < 800; y += 46) {
-    for (let x = (y / 46) % 2 ? 18 : 41; x < 400; x += 46) {
+  for (let y = 266; y < 800; y += 60) {
+    for (let x = (y / 60) % 2 ? 30 : 60; x < 400; x += 60) {
       if (y < 340 && x > 140) continue;
       print.appendChild(stamp(flower(8), { x, y, cloth: INK.deep, ink: INK.resist }));
     }
@@ -111,7 +111,7 @@ export function stadoScene() {
         s.appendChild(svg('g', { filter: 'url(#ink)' }, [wolfPos]));
         return wait(700);
       }
-      const dist = ((100 - res.score) / 100) * 240;
+      const dist = ((100 - res.score) / 100) * 196;
       const target = center.x - 52 - dist;
       youInner.classList.add('sheep-bob');
       await tween(-70, target, 1600, (x) => you.setAttribute('transform', `translate(${x} ${SHEEP_Y})`));
@@ -125,7 +125,7 @@ export function stadoScene() {
 
 // ---------------------------------------------------------------- JASKYŇA
 // The cave is a dye vat: every chamber is one more dip, one shade darker.
-const CAVE_TOP = 84;
+const CAVE_TOP = 120;
 const CAVE_DEPTH = 252;
 const caveY = (score) => CAVE_TOP + (Math.max(0, Math.min(100, score)) / 100) * CAVE_DEPTH;
 const CAVE_LAYERS = [
@@ -149,7 +149,7 @@ export function jaskynaScene() {
   s.appendChild(print);
   // surface: a strip of meadow print above the entrance
   print.appendChild(svg('rect', { width: 400, height: CAVE_TOP, fill: INK.indigo }));
-  for (let x = 14; x < 400; x += 34) print.appendChild(stamp(flower(7), { x, y: 34 + ((x / 34) % 2) * 18, cloth: INK.indigo }));
+  for (let x = 14; x < 400; x += 34) print.appendChild(stamp(flower(7), { x, y: 74 + ((x / 34) % 2) * 18, cloth: INK.indigo }));
   // chambers, each edged with a row of stalactites in the colour above it
   const r = seeded(3);
   CAVE_LAYERS.forEach(([from, color], i) => {
@@ -182,8 +182,8 @@ export function jaskynaScene() {
   const gauge = svg('g', { 'font-family': 'Atkinson, sans-serif', 'font-size': 11, 'font-weight': 700, fill: INK.resist });
   CAVE_LAYERS.forEach(([from, , name]) => {
     const y = caveY(from);
-    gauge.appendChild(svg('path', { d: rect(8, y + 13, 10, 2.5), fill: INK.resist, opacity: 0.7 }));
-    const t = svg('text', { x: 22, y: y + 18, opacity: 0.8 });
+    gauge.appendChild(svg('path', { d: rect(24, y + 13, 10, 2.5), fill: INK.resist, opacity: 0.7 }));
+    const t = svg('text', { x: 38, y: y + 18, opacity: 0.85 });
     t.textContent = `${from * 5} m · ${name}`;
     gauge.appendChild(t);
   });

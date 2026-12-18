@@ -129,11 +129,16 @@ function pipEmpty() {
 
 function modal(content, { onClose, closable = true } = {}) {
   const wrap = h('div', { class: 'modal-back', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'modal on-paper' }, content));
+  const onKey = (e) => e.key === 'Escape' && close();
   const close = () => {
     wrap.remove();
+    document.removeEventListener('keydown', onKey);
     onClose?.();
   };
-  if (closable) wrap.addEventListener('click', (e) => e.target === wrap && close());
+  if (closable) {
+    wrap.addEventListener('click', (e) => e.target === wrap && close());
+    document.addEventListener('keydown', onKey);
+  }
   document.body.appendChild(wrap);
   wrap.querySelector('input,button')?.focus();
   return close;
@@ -284,11 +289,12 @@ function countdown(ms) {
 }
 
 async function renderHome() {
-  const [t] = await Promise.all([loadToday(), me ? Promise.resolve() : loadMe()]);
+  const [t] = await Promise.all([loadToday(), loadMe()]);
   const date = new Intl.DateTimeFormat('sk-SK', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Bratislava' }).format(new Date());
   const anyDone = ORDER.some((m) => t.modes[m].questions.some((q) => q.state === 'done'));
   const allDone = ORDER.every((m) => t.modes[m].questions.every((q) => q.state === 'done'));
 
+  const next = ORDER.find((m) => t.modes[m].questions.some((q) => q.state !== 'done'));
   const cards = ORDER.map((m) => {
     const qs = t.modes[m].questions;
     const done = qs.filter((q) => q.state === 'done');
@@ -297,11 +303,12 @@ async function renderHome() {
       'span',
       { class: 'status' },
       h('span', { class: 'pips' }, qs.map((q) => h('i', { class: q.state === 'done' ? 'on' : '' }))),
-      done.length === qs.length ? `Hotovo · ${pts} b` : done.length ? `${pts} b` : 'Hrať',
+      done.length === qs.length ? `Hotovo · ${pts} b` : done.length ? `${pts} b` : null,
+      done.length < qs.length && m === next ? h('span', { class: 'go' }, done.length ? 'Ďalej' : 'Hrať', icon('arrow')) : null,
     );
     return h(
       'button',
-      { class: `swatch ${m}`, onclick: () => go(`#/hra/${m}`), 'aria-label': `${MODES[m].name}: ${MODES[m].short}` },
+      { class: `swatch ${m}${m === next ? ' next' : ''}`, onclick: () => go(`#/hra/${m}`), 'aria-label': `${MODES[m].name}: ${MODES[m].short}` },
       h('div', { class: 'tag' }, h('h2', {}, MODES[m].name), h('p', {}, MODES[m].short), status),
       cardArt(m),
     );
@@ -948,7 +955,7 @@ async function renderProfile() {
       h(
         'button',
         {
-          class: 'btn small ink',
+          class: 'btn small ghost',
           onclick: async () => {
             if (!confirm('Naozaj zmazať všetko?')) return;
             try {
